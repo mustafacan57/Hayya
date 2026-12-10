@@ -55,6 +55,6 @@ src/
 
 - Aladhan'ın Diyanet yöntemi "experimental" işaretli; birkaç şehirde Diyanet'in resmi vakitleriyle karşılaştırılmalı.
 - Dini günler Aladhan'ın Hicri takviminden türetiliyor; Diyanet takviminden 1 gün sapabilir.
-- 50 soru ve bildirim metinleri ilahiyatçı onayından geçmeli. Sabah komik metni "Ben bütün gece yandım" eski kandil maskotundan kalmış olabilir (Miraç için gece kelime oyunu kuralına takılıyor).
+- 50 soru ve bildirim metinleri ilahiyatçı onayından geçmeli.
 - KVKK aydınlatma ve açık rıza metinleri taslaktır; avukat onayı gerekiyor.
 - İl koordinatları yaklaşıktır; ilçe listesi henüz yok.

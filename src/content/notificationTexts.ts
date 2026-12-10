@@ -38,7 +38,7 @@ export const PRAYER_TEXTS: Record<PrayerKey, PrayerTexts> = {
     humor: [
       {
         title: "Miraç uyanık, ya sen?",
-        body: "Ben bütün gece yandım, sen hâlâ yorganla pazarlıkta mısın?"
+        body: "Ben çoktan serildim, kıbleye döndüm. Sen hâlâ yorganla pazarlıkta mısın?"
       },
       {
         title: "Alarmı kim kapattı?",
