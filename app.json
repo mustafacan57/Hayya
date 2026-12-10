@@ -1,0 +1,76 @@
+{
+  "expo": {
+    "name": "Hayya",
+    "slug": "hayya",
+    "scheme": "hayya",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "app.hayya.mobile",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Namaz vakitlerini ve kıble yönünü bulunduğun yere göre hesaplamak için konumunu kullanıyoruz. Konumun cihazında kalır.",
+        "NSCameraUsageDescription": "Ortak seride isteğe bağlı seccade fotoğrafı çekmek için kamerayı kullanıyoruz. Fotoğraf galeriye kaydedilmez ve 24 saat sonra silinir."
+      }
+    },
+    "android": {
+      "package": "app.hayya.mobile",
+      "adaptiveIcon": {
+        "backgroundColor": "#14213D",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "SCHEDULE_EXACT_ALARM"
+      ],
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160,
+          "backgroundColor": "#FBF7EF",
+          "dark": {
+            "backgroundColor": "#0F1830"
+          }
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#2E9E62"
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Namaz vakitlerini ve kıble yönünü bulunduğun yere göre hesaplamak için konumunu kullanıyoruz. Konumun cihazında kalır."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Ortak seride isteğe bağlı seccade fotoğrafı çekmek için kamerayı kullanıyoruz. Fotoğraf galeriye kaydedilmez ve 24 saat sonra silinir.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}
