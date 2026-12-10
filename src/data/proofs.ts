@@ -91,6 +91,18 @@ export async function addMosqueCheckin(prayerDay: string, prayer: PrayerKey, lat
   await enqueue('mosque_checkin.verify', { id, prayer_day: prayerDay, prayer, lat, lng, accuracy, checked_at: new Date(now).toISOString() });
 }
 
+/** Sunucu sonucu gelince durumu yazar ve konumu cihazdan da siler (konum yalnızca doğrulama için kullanılır). */
+export async function settleMosqueCheckin(id: string, verified: boolean): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('UPDATE mosque_checkins SET status = ?, lat = 0, lng = 0, accuracy = NULL WHERE id = ?', verified ? 'verified' : 'unverified', id);
+}
+
+export async function proofFile(id: string): Promise<{ uri: string; prayerDay: string; prayer: PrayerKey } | null> {
+  const db = await getDb();
+  const r = await db.getFirstAsync<{ uri: string; prayer_day: string; prayer: PrayerKey }>('SELECT uri, prayer_day, prayer FROM proof_photos WHERE id = ?', id);
+  return r ? { uri: r.uri, prayerDay: r.prayer_day, prayer: r.prayer } : null;
+}
+
 export async function checkinsForDay(prayerDay: string): Promise<{ prayer: PrayerKey; status: string }[]> {
   const db = await getDb();
   return db.getAllAsync('SELECT prayer, status FROM mosque_checkins WHERE prayer_day = ?', prayerDay);

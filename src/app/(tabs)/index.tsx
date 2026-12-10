@@ -10,8 +10,7 @@ import { Button, Card, Note, Pill, ProgressBar, Screen, Section, Txt } from '../
 import { activePrayer, nextPrayer, slotState } from '../../domain/prayerDay';
 import { formatDuration, hhmm, isFriday, longDate } from '../../domain/time';
 import { PRAYER_NAMES, PRAYERS, PrayerKey } from '../../domain/types';
-import { DEMO_GROUP_ID } from '../../content/demoFriends';
-import { getProofOptIn } from '../../data/proofs';
+import { anyProofGroup } from '../../services/social';
 import { badgeByCode, UNDO_WINDOW_MS, useApp } from '../../state/AppContext';
 import { useTheme } from '../../theme';
 
@@ -71,7 +70,7 @@ export default function Today() {
       return;
     }
     // Ortak seride seccade kanıtı etkinse isteğe bağlı kamera önerisi (Geç her zaman mümkün)
-    if (k !== 'qada' && (await getProofOptIn(DEMO_GROUP_ID))) {
+    if (k !== 'qada' && (await anyProofGroup())) {
       Alert.alert('Seccade fotoğrafı?', 'Ortak serinde seccade kanıtı açık. İstersen şimdi bir fotoğraf ekle; zorunlu değil.', [
         { text: 'Geç', style: 'cancel' },
         { text: 'Çek', onPress: () => router.push({ pathname: '/seccade-kanit', params: { prayer: target.prayer, active: '1' } }) },

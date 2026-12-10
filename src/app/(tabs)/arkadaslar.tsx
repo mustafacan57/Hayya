@@ -1,97 +1,169 @@
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Alert, Pressable, View } from 'react-native';
 import { CheckIcon, FlameIcon } from '../../components/icons';
 import { Button, Card, Note, Screen, Section, Title, ToggleRow, Txt } from '../../components/ui';
-import { DEMO_FRIENDS, demoClosedToday, demoWeeklyPct } from '../../content/demoFriends';
-import { kvGet, kvSet } from '../../data/db';
-import { dateKey, weekKey } from '../../domain/time';
+import { dateKey } from '../../domain/time';
+import * as social from '../../services/social';
 import { useApp } from '../../state/AppContext';
 import { useFocusData, useMountTime } from '../../state/useAsync';
 import { useTheme } from '../../theme';
 
-const MAX_NUDGES_PER_DAY = 2;
-
-/** A1 Arkadaşlar + A4/A5 Ortak seri + A6 Haftalık lig. Sunucu 5. aşamada; şimdilik örnek veri. */
+/** A1 Arkadaşlar + A4/A5 Ortak seri + A6 Haftalık lig. Sunucu yoksa örnek veriyle çalışır. */
 export default function Friends() {
   const t = useTheme();
   const { snapshot: s, settings } = useApp();
   const mountTime = useMountTime();
   const day = s?.day.date ?? dateKey(mountTime);
   const [toast, setToast] = useState<string | null>(null);
+  const meName = settings.profile.nickname || 'Sen';
+  const me: social.Me = { name: meName, closedToday: (s?.doneCount ?? 0) >= 5 || !!s?.excused, doneCount: s?.doneCount ?? 0 };
   const { data, reload } = useFocusData(async () => {
-    const nudges = await kvGet<Record<string, number>>(`nudges:${day}`, {});
-    const league = await kvGet<boolean>('leagueOptIn', false);
-    return { nudges, league };
-  }, [day]);
+    const [tab, nudges] = await Promise.all([social.loadFriendsTab(day, me), social.nudgesSent(day)]);
+    return { tab, nudges };
+  }, [day, me.name, me.closedToday, me.doneCount]);
 
-  const meDone = (s?.doneCount ?? 0) >= 5 || !!s?.excused; // mazeret, diğerlerine "günü kapattı" ile aynı görünür
-  const members = [
-    { id: 'me', name: settings.profile.nickname || 'Sen', initial: (settings.profile.nickname || 'S')[0].toUpperCase(), color: '#E9B949', done: meDone, mine: true },
-    ...DEMO_FRIENDS.map((f) => ({ id: f.id, name: f.name, initial: f.initial, color: f.color, done: demoClosedToday(f.id, day), mine: false })),
-  ];
-  const waiting = members.filter((m) => !m.done && !m.mine).map((m) => m.name);
-  const groupStreak = 9;
+  const tab = data?.tab;
+  const groups = tab?.groups ?? [];
+  const activeGroups = groups.filter((g) => g.myStatus === 'active');
+  const invites = groups.filter((g) => g.myStatus === 'invited');
+  const incoming = (tab?.friends ?? []).filter((f) => f.status === 'pending' && f.incoming);
+  const accepted = (tab?.friends ?? []).filter((f) => f.status === 'accepted');
 
-  const nudge = async (id: string, name: string) => {
-    const n = data?.nudges[id] ?? 0;
-    if (n >= MAX_NUDGES_PER_DAY) return;
-    await kvSet(`nudges:${day}`, { ...(data?.nudges ?? {}), [id]: n + 1 });
-    setToast(`Miraç, ${name}'e koştu: "Ortak seri titriyor ${name}. Bugünü kapatırsan hepimiz rahatlayacağız."`);
+  const nudge = async (g: social.Group, m: social.Member) => {
+    try {
+      const r = await social.nudge(day, g.id, m.id);
+      if (r.ok) setToast(`Miraç, ${m.name} için yola çıktı: "Ortak seri seni bekliyor. Bugünü kapatırsan hepimiz rahatlayacağız."`);
+      else if (r.reason === 'already_closed') setToast(`${m.name} günü az önce kapatmış.`);
+      else setToast('Bugünlük dürtme hakkın doldu.');
+    } catch {
+      setToast('Dürtme gönderilemedi. İnternet bağlantını kontrol et.');
+    }
     reload();
   };
 
-  const wk = weekKey(day);
-  const myPct = Math.round(((s?.doneCount ?? 0) + 30) / 35 * 100);
-  const league = [
-    ...DEMO_FRIENDS.map((f) => ({ name: f.name, pct: demoWeeklyPct(f.id, wk), me: false })),
-    { name: settings.profile.nickname || 'Sen', pct: Math.min(100, myPct), me: true },
-  ].sort((a, b) => b.pct - a.pct);
+  const answerGroup = (g: social.Group, accept: boolean) => {
+    if (!accept) {
+      social.respondGroup(g.id, false).then(reload);
+      return;
+    }
+    Alert.alert(
+      `${g.name} grubuna katıl`,
+      'Gruptakiler yalnızca günü kapatıp kapatmadığını görür; hangi vakti kıldığın, kaza ya da mazeret görünmez. Katılmak istiyor musun?',
+      [
+        { text: 'Vazgeç', style: 'cancel' },
+        { text: 'Katıl', onPress: () => social.respondGroup(g.id, true).then(reload) },
+      ],
+    );
+  };
 
   return (
     <Screen>
       <Title>Arkadaşlar</Title>
-      <Card tone="hero">
-        <Pressable onPress={() => router.push('/ortak-seri')} accessibilityRole="button" accessibilityLabel="Ortak seri detayı" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <FlameIcon size={44} />
-          <View style={{ flex: 1 }}>
-            <Txt size={13} weight="bold" color={t.goldBright}>ORTAK SERİ · CUMA EKİBİ</Txt>
-            <Txt size={22} weight="black" color={t.heroInk}>{groupStreak} gün birlikte</Txt>
-          </View>
-          <Txt size={22} color={t.heroInk}>›</Txt>
-        </Pressable>
-        <Txt color={t.heroMuted}>
-          {meDone ? 'Sen günü kapattın. ' : `Sen ${s?.doneCount ?? 0}/5'tesin. `}
-          {waiting.length ? `Herkes günü kapatınca ortak seri ${groupStreak + 1} olur; ${waiting.join(', ')} bekleniyor.` : `Herkes günü kapattı, ortak seri ${groupStreak + 1} olacak!`}
-        </Txt>
-      </Card>
+      {tab?.error ? (
+        <Card>
+          <Txt weight="bold">Sunucuya bağlanılamadı</Txt>
+          <Txt muted>İnternet gelince arkadaşların ve ortak serilerin burada görünecek. Namaz işaretlerin cihazda güvende.</Txt>
+          <Button small variant="secondary" label="Tekrar dene" onPress={reload} />
+        </Card>
+      ) : null}
 
-      <Card>
-        {members.map((m) => {
-          const sent = data?.nudges[m.id] ?? 0;
-          return (
-            <View key={m.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 }}>
-              <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: m.color, alignItems: 'center', justifyContent: 'center' }}>
-                <Txt weight="black" color="#14213D">{m.initial}</Txt>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Txt weight="extrabold">{m.name}</Txt>
-                <Txt size={13} color={m.done ? t.muted : t.red}>{m.done ? 'Günü kapattı' : m.mine ? `Bugün ${s?.doneCount ?? 0}/5 · senin sıran` : 'Henüz kapatmadı'}</Txt>
-              </View>
-              {m.done ? (
-                <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: t.green, alignItems: 'center', justifyContent: 'center' }}>
-                  <CheckIcon size={18} />
+      {incoming.map((f) => (
+        <Card key={f.id} tone="green">
+          <Txt><Txt weight="black">{f.name}</Txt> seni arkadaş olarak eklemek istiyor.</Txt>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Button small label="Kabul et" onPress={() => social.respondFriend(f.id, true).then(reload)} />
+            <Button small variant="ghost" label="Sil" onPress={() => social.respondFriend(f.id, false).then(reload)} />
+          </View>
+        </Card>
+      ))}
+
+      {invites.map((g) => (
+        <Card key={g.id} tone="green">
+          <Txt><Txt weight="black">{g.name}</Txt> ortak serisine davet edildin ({g.members.map((m) => m.name).filter((n) => n !== meName).join(', ')}).</Txt>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Button small label="Katıl" onPress={() => answerGroup(g, true)} />
+            <Button small variant="ghost" label="Reddet" onPress={() => answerGroup(g, false)} />
+          </View>
+        </Card>
+      ))}
+
+      {activeGroups.map((g) => {
+        const active = g.members.filter((m) => m.status === 'active');
+        const waiting = active.filter((m) => !m.closedToday && !m.isMe).map((m) => m.name);
+        const mine = active.find((m) => m.isMe);
+        return (
+          <React.Fragment key={g.id}>
+            <Card tone="hero">
+              <Pressable
+                onPress={() => router.push({ pathname: '/ortak-seri', params: { id: g.id } })}
+                accessibilityRole="button"
+                accessibilityLabel={`${g.name} ortak seri detayı`}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
+              >
+                <FlameIcon size={44} />
+                <View style={{ flex: 1 }}>
+                  <Txt size={13} weight="bold" color={t.goldBright}>ORTAK SERİ · {g.name.toLocaleUpperCase('tr-TR')}</Txt>
+                  <Txt size={22} weight="black" color={t.heroInk}>{g.current} gün birlikte</Txt>
                 </View>
-              ) : !m.mine ? (
-                <Button small variant={sent >= MAX_NUDGES_PER_DAY ? 'ghost' : 'gold'} label={sent >= MAX_NUDGES_PER_DAY ? 'Dürtüldü' : 'Dürt'} disabled={sent >= MAX_NUDGES_PER_DAY} onPress={() => nudge(m.id, m.name)} />
-              ) : null}
-            </View>
-          );
-        })}
-      </Card>
+                <Txt size={22} color={t.heroInk}>›</Txt>
+              </Pressable>
+              <Txt color={t.heroMuted}>
+                {mine?.closedToday ? 'Sen günü kapattın. ' : `Sen ${s?.doneCount ?? 0}/5'tesin. `}
+                {active.length < 2
+                  ? 'Davet ettiğin arkadaşlar katılınca seri başlayacak.'
+                  : waiting.length
+                    ? `Herkes günü kapatınca ortak seri ${g.current + 1} olur; ${waiting.join(', ')} bekleniyor.`
+                    : mine?.closedToday
+                      ? `Herkes günü kapattı, ortak seri ${g.current + 1} olacak!`
+                      : `Bir tek sen kaldın; günü kapatınca ortak seri ${g.current + 1} olur.`}
+              </Txt>
+            </Card>
+            <Card>
+              {g.members.map((m) => {
+                const sent = data?.nudges[m.id] ?? 0;
+                const limit = sent >= social.MAX_NUDGES_PER_DAY;
+                return (
+                  <View key={m.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 }}>
+                    <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: m.color, alignItems: 'center', justifyContent: 'center' }}>
+                      <Txt weight="black" color="#14213D">{m.initial}</Txt>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Txt weight="extrabold">{m.name}</Txt>
+                      <Txt size={13} color={m.closedToday ? t.muted : t.red}>
+                        {m.status === 'invited'
+                          ? 'Davet bekliyor'
+                          : m.closedToday
+                            ? `Günü kapattı${m.mosqueToday ? ' · Camide ✓' : ''}`
+                            : m.isMe
+                              ? `Bugün ${s?.doneCount ?? 0}/5 · senin sıran`
+                              : 'Henüz kapatmadı'}
+                      </Txt>
+                    </View>
+                    {m.status !== 'active' ? null : m.closedToday ? (
+                      <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: t.green, alignItems: 'center', justifyContent: 'center' }}>
+                        <CheckIcon size={18} />
+                      </View>
+                    ) : !m.isMe ? (
+                      <Button small variant={limit ? 'ghost' : 'gold'} label={limit ? 'Dürtüldü' : 'Dürt'} disabled={limit} onPress={() => nudge(g, m)} />
+                    ) : null}
+                  </View>
+                );
+              })}
+            </Card>
+          </React.Fragment>
+        );
+      })}
       {toast ? (
         <Card tone="green">
           <Txt>{toast}</Txt>
+        </Card>
+      ) : null}
+
+      {tab && !tab.demo && !activeGroups.length && !invites.length ? (
+        <Card>
+          <Txt weight="black">Henüz ortak serin yok</Txt>
+          <Txt muted>2–5 arkadaşınla birlikte seri tut: herkes günü kapatınca seri +1 olur, biri geride kalırsa grup dondurucusu devreye girer.</Txt>
         </Card>
       ) : null}
 
@@ -100,15 +172,15 @@ export default function Friends() {
           <ToggleRow
             title="Lige katıl"
             subtitle="Yalnızca vakit tamamlama yüzdesi görünür"
-            value={!!data?.league}
+            value={!!tab?.leagueOptIn}
             onChange={async (v) => {
-              await kvSet('leagueOptIn', v);
+              await social.setLeagueOptIn(v).catch(() => {});
               reload();
             }}
           />
-          {data?.league
-            ? league.map((l, i) => (
-                <View key={l.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, borderRadius: 12, backgroundColor: l.me ? t.greenSoft : 'transparent' }}>
+          {tab?.leagueOptIn
+            ? tab.league.map((l, i) => (
+                <View key={`${l.name}-${i}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, borderRadius: 12, backgroundColor: l.me ? t.greenSoft : 'transparent' }}>
                   <Txt weight="black" style={{ width: 22 }}>{i + 1}</Txt>
                   <Txt weight="bold" style={{ flex: 1 }}>{l.name}</Txt>
                   <Txt weight="black">%{l.pct}</Txt>
@@ -119,9 +191,15 @@ export default function Friends() {
       </Section>
 
       <Button label="+ Arkadaş ekle" variant="secondary" onPress={() => router.push('/arkadas-ekle')} />
-      <Button label="+ Yeni ortak seri başlat (2–5 kişi)" variant="secondary" disabled />
+      <Button
+        label="+ Yeni ortak seri başlat (2–5 kişi)"
+        variant="secondary"
+        disabled={!tab || tab.demo || accepted.length === 0}
+        onPress={() => router.push('/yeni-ortak-seri')}
+      />
+      {tab && !tab.demo && accepted.length === 0 ? <Txt size={13} muted>Ortak seri için önce bir arkadaş ekle.</Txt> : null}
       <Note>Ortak seride arkadaşların yalnızca günü kapatıp kapatmadığını görür; hangi vakti kıldığın ya da mazeret modu görünmez.</Note>
-      <Note>Örnek veri: arkadaşlar, ortak seri ve dürtme 5. aşamada sunucuya bağlanacak.</Note>
+      {tab?.demo ? <Note>Örnek veri: sunucu bağlantısı ayarlanınca gerçek arkadaşların görünecek.</Note> : null}
     </Screen>
   );
 }

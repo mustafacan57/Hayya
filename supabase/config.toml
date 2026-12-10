@@ -1,0 +1,15 @@
+# Supabase CLI ayarları (yerel geliştirme ve `supabase functions deploy` için).
+project_id = "hayya"
+
+[auth]
+# Uygulama ilk açılışta anonim hesapla başlar; e-posta/Apple/Google bağlama 7. aşamada.
+enable_anonymous_sign_ins = true
+
+[functions.purge-proofs]
+verify_jwt = false   # Cron çağırır; x-cron-secret başlığıyla korunur
+
+[functions.nudge-push]
+verify_jwt = false   # Database Webhook çağırır; x-webhook-secret başlığıyla korunur
+
+[functions.delete-account]
+verify_jwt = true

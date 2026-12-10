@@ -1,3 +1,4 @@
+import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { PlannedNotification } from '../domain/notificationPlan';
@@ -21,6 +22,28 @@ export async function ensureChannel(): Promise<void> {
     importance: Notifications.AndroidImportance.HIGH,
     lightColor: '#2E9E62',
   });
+  await Notifications.setNotificationChannelAsync('sosyal', {
+    name: 'Arkadaşlar ve ortak seri',
+    // eslint-disable-next-line import/namespace -- enum, tip dosyasından yeniden dışa aktarılıyor
+    importance: Notifications.AndroidImportance.DEFAULT,
+    lightColor: '#E9B949',
+  });
+}
+
+/**
+ * Dürtme bildirimleri için Expo push token'ı sunucuya kaydeder.
+ * EAS proje kimliği (app.json > extra.eas.projectId) yoksa sessizce atlar; 7. aşamada EAS kurulunca çalışır.
+ */
+export async function registerPushToken(): Promise<void> {
+  const { supabase, ensureSession } = await import('./supabase');
+  if (!supabase || Platform.OS === 'web') return;
+  const projectId = Constants.expoConfig?.extra?.eas?.projectId as string | undefined;
+  if (!projectId) return;
+  const perm = await Notifications.getPermissionsAsync();
+  if (!perm.granted) return;
+  const uid = await ensureSession();
+  const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId });
+  await supabase.from('push_tokens').upsert({ user_id: uid, expo_token: token, platform: Platform.OS, updated_at: new Date().toISOString() });
 }
 
 export async function hasPermission(): Promise<boolean> {

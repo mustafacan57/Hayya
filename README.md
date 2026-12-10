@@ -2,7 +2,7 @@
 
 Namaz takibi, seri, arkadaşlarla ortak seri ve günlük bilgi yarışması. Maskot: **Miraç** (takkeli, kıble pusulalı ve tesbihli yeşil-altın seccade).
 
-Bu depo 4. aşamadır: React Native + Expo uygulaması **yerel veriyle** çalışır. Backend (Supabase) 5. aşamada, reklam ve gelir (AdMob, RevenueCat) 6. aşamada eklenecek.
+React Native + Expo uygulaması önce **cihazda** çalışır (offline öncelikli), bağlantı olunca **Supabase**'e senkron olur (5. aşama). Sunucu ayarlanmamışsa uygulama tamamen yerel çalışır; arkadaş ekranları örnek veri gösterir. Reklam ve gelir (AdMob, RevenueCat) 6. aşamada.
 
 ## Çalıştırma
 
@@ -10,6 +10,7 @@ Bu depo 4. aşamadır: React Native + Expo uygulaması **yerel veriyle** çalı�
 npm install
 npx expo start          # Expo Go ya da geliştirme build'i
 npm test                # alan mantığı testleri (jest)
+npm run test:db         # sunucu (SQL) testleri, yerel Postgres gerekir: aşağıya bakın
 npm run typecheck
 npx expo lint
 ```
@@ -26,10 +27,15 @@ src/
     ayarlar/      S1–S4
   domain/         Saf iş kuralları + testler (namaz günü, seri, XP, rozet, görev, bildirim planı, kıble, Aladhan)
   data/           SQLite (expo-sqlite), outbox, vakit önbelleği, seccade kanıtı dosyaları
-  services/       Yerel bildirim zamanlama (expo-notifications)
+  services/       Bildirimler, Supabase bağlantısı, outbox senkronu, arkadaş/ortak seri, yarışma motoru
   state/          AppProvider: günlük anlık durum, seri kapatma, rozet değerlendirme
   content/        Bildirim metinleri, 50 soru, 81 il, örnek arkadaş verisi
   components/     Miraç (react-native-svg + Animated), kartlar, alt sayfa, kutlama
+supabase/
+  migrations/     Şema, sunucu fonksiyonları, RLS, depolama (sırayla uygulanır)
+  functions/      Edge Functions: purge-proofs, nudge-push, delete-account
+  seed.sql        50 soru (draft), scripts/gen-question-seed.js üretir
+  tests/          SQL testleri ve Supabase taklidi (yalnızca yerel)
 ```
 
 ## Temel kurallar (ürün planından)
@@ -44,17 +50,34 @@ src/
 - **Seccade kanıtı** (ortak seri, isteğe bağlı): gruptaki herkes onay verirse açılır; yalnızca canlı kamera, vakit içinde ve "Kıldım"dan sonraki 15 dk; saat/vakit damgası; galeriye kaydedilmez; 24 saatte silinir; XP vermez; beğeni/yorum yok.
 - **Cami check-in**: "Camide cemaatle kıldım" sonrası konum bir kez alınır; doğrulama (OSM camilerine ~75 m) 5. aşamada sunucuda.
 
-## 5. aşamaya devredilenler
+## Sunucu (Supabase) kurulumu
 
-- `outbox` tablosundaki işler (prayer_log, excused_day, proof_photo, mosque_checkin, friend_streak) Supabase'e upsert edilecek.
-- XP, seri ve rozetler şu an cihazda iyimser hesaplanıyor; sunucu tetikleyicileri kesin değeri verecek.
-- Yarışma soruları ve doğru şık şu an cihazda; Edge Function'a taşınacak.
-- Arkadaşlar, ortak seri, lig ve sıralama ekranları örnek veriyle çalışıyor (ekranda "örnek veri" yazar).
+1. supabase.com'da **Frankfurt (eu-central-1)** bölgesinde bir proje aç.
+2. Authentication > Sign In / Providers altında **Allow anonymous sign-ins**'i aç. (Uygulama anonim hesapla başlar; Apple/Google/e-posta bağlama 7. aşamada.)
+3. Şemayı kur: `npx supabase link --project-ref <ref>` ve `npx supabase db push`; sonra soruları yükle: SQL Editor'da `supabase/seed.sql`.
+4. Edge Functions: `npx supabase functions deploy purge-proofs nudge-push delete-account` ve gizli anahtarlar:
+   `npx supabase secrets set CRON_SECRET=<rastgele> WEBHOOK_SECRET=<rastgele>`
+5. Zamanlanmış işler (Integrations > Cron): saatte bir `purge-proofs` fonksiyonuna `x-cron-secret` başlığıyla POST. pg_cron açıksa cami kimliği temizliği migration ile kendiliğinden kurulur.
+6. Database > Webhooks: `nudges` tablosuna INSERT olunca `nudge-push` fonksiyonuna `x-webhook-secret` başlığıyla POST.
+7. Uygulama: `.env.example`'ı `.env` olarak kopyala, `EXPO_PUBLIC_SUPABASE_URL` ve `EXPO_PUBLIC_SUPABASE_ANON_KEY`'i doldur.
+
+**Nasıl çalışır**
+
+- Her işaret önce SQLite'a ve `outbox`'a yazılır. Uygulama açılınca ve her işaretten ~1,5 sn sonra `sync_push` ile toplu gönderilir; aynı iş iki kez gelse de tek satır olur.
+- XP, seri, gün özeti ve ortak seri **sunucuda** hesaplanır (`close_days`, `close_friend_streak`). Cihaz iyimser gösterir, sunucunun değeri `server.state`'te tutulur.
+- İstemci hiçbir puan tablosuna yazamaz (RLS + yetki). Arkadaşlar yalnızca ad ve "günü kapattı / kapatmadı" görür; mazeret ayrı görünmez.
+- Yarışma: sunucuda **onaylı** (`review_status = 'approved'`) en az 7 soru varsa doğru şık cihaza önceden gitmez, puanı `answer_quiz` verir. Yoksa cihazdaki havuzla oynanır.
+- Seccade fotoğrafı: `create_proof` kuralları kontrol eder (herkes onaylı, vaktinde, 15 dk), dosya özel `proofs` deposuna yüklenir, üyeler 5 dk'lık imzalı linkle görür, 24 saatte silinir.
+- Cami: konum yalnızca `verify_mosque_checkin` içinde kullanılır, hiçbir tabloya yazılmaz; cihazda da doğrulamadan sonra silinir. Cami listesi `mosques` tablosuna OpenStreetMap'ten yüklenmeli (henüz yüklenmedi).
+
+**SQL testleri (yerel)**: Postgres 15+ ile `PGHOST=... PGUSER=... npm run test:db`. Test, Supabase'in auth/storage şemalarının küçük bir taklidini kurar, tüm migration'ları uygular ve seri, XP, RLS, ortak seri, dürtme, lig, yarışma, seccade kanıtı ve cami kurallarını dener.
 
 ## Kontrol edilmesi gerekenler
 
 - Aladhan'ın Diyanet yöntemi "experimental" işaretli; birkaç şehirde Diyanet'in resmi vakitleriyle karşılaştırılmalı.
 - Dini günler Aladhan'ın Hicri takviminden türetiliyor; Diyanet takviminden 1 gün sapabilir.
-- 50 soru ve bildirim metinleri ilahiyatçı onayından geçmeli.
+- 50 soru ve bildirim metinleri ilahiyatçı onayından geçmeli. Sunucudaki sorular `draft` girer; onaydan sonra `approved` yapılınca yarışma sunucuya geçer.
+- Supabase bölgesi Frankfurt: yurt dışına veri aktarımı (KVKK) için hukuki dayanak gerekiyor.
+- Sunucu tarafı yerel Postgres'te test edildi; gerçek bir Supabase projesinde uçtan uca henüz denenmedi (proje açılınca yapılmalı).
 - KVKK aydınlatma ve açık rıza metinleri taslaktır; avukat onayı gerekiyor.
 - İl koordinatları yaklaşıktır; ilçe listesi henüz yok.

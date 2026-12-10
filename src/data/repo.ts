@@ -231,6 +231,30 @@ export async function outboxCount(): Promise<number> {
   return r?.n ?? 0;
 }
 
+export interface OutboxRow {
+  id: number;
+  kind: string;
+  payload: string;
+  attempts: number;
+}
+
+export async function outboxPeek(limit = 200): Promise<OutboxRow[]> {
+  const d = await getDb();
+  return d.getAllAsync<OutboxRow>('SELECT id, kind, payload, attempts FROM outbox ORDER BY id LIMIT ?', limit);
+}
+
+export async function outboxRemove(ids: number[]): Promise<void> {
+  if (!ids.length) return;
+  const d = await getDb();
+  await d.runAsync(`DELETE FROM outbox WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids);
+}
+
+export async function outboxBump(ids: number[]): Promise<void> {
+  if (!ids.length) return;
+  const d = await getDb();
+  await d.runAsync(`UPDATE outbox SET attempts = attempts + 1 WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids);
+}
+
 // ---------- Vakit önbelleği ----------
 
 type TimesRow = {

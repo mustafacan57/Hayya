@@ -1,5 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
+import { serverEnabled } from '../services/supabase';
+import { syncNow } from '../services/sync';
 import { QUESTIONS } from '../content/questions';
 import { BADGES, newlyEarned } from '../domain/badges';
 import { planNotifications } from '../domain/notificationPlan';
@@ -75,6 +77,17 @@ export function useApp(): Ctx {
 }
 
 const categoryOf = Object.fromEntries(QUESTIONS.map((q) => [q.id, q.category]));
+
+// Sunucu senkronu arka planda ve gecikmeli çalışır; ekranı bekletmez. Sunucu ayarlı değilse hiçbir şey yapmaz.
+let syncTimer: ReturnType<typeof setTimeout> | null = null;
+function scheduleSync(day: string, s: Settings) {
+  if (!serverEnabled) return;
+  if (syncTimer) clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => {
+    syncTimer = null;
+    syncNow(day, s).catch(() => {});
+  }, 1500);
+}
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
@@ -284,6 +297,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // bildirim kurulamadıysa uygulama yine çalışsın
     }
+    scheduleSync(day.date, s);
   }, [closePastDays, evaluateBadges, reschedule]);
 
   const refresh = useCallback(async () => {
@@ -401,6 +415,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await repo.spend(XP.freezeCost, 'freeze', `freeze:${now}`, now);
     await kvSet('streak', { ...st, freezesOwned: st.freezesOwned + 1 });
     await repo.addFreezeEvent('acquire', 'xp', null, now);
+    await repo.enqueue('freeze.buy', { at: new Date(now).toISOString() });
     await refresh();
     return { ok: true };
   }, [refresh]);

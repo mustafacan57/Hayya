@@ -1,153 +1,143 @@
 import { router } from 'expo-router';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Button, Card, ProgressBar, Screen, Txt } from '../components/ui';
-import { CATEGORY_LABELS, QUESTIONS } from '../content/questions';
-import * as repo from '../data/repo';
-import { answerPoints, dailyQuestionIds, QUIZ_SECONDS, quizDay } from '../domain/quiz';
-import { XP } from '../domain/xp';
+import { quizDay } from '../domain/quiz';
+import { AnswerResult, openQuiz, QUIZ_SECONDS, QuizEngine, QView, ReviewItem } from '../services/quizEngine';
 import { useApp } from '../state/AppContext';
 import { useTheme } from '../theme';
 
-const byId = new Map(QUESTIONS.map((q) => [q.id, q]));
-
 /**
- * Y2 soru ekranı + Y3 sonuç. Bu aşamada sorular ve doğru şık cihazda; 5. aşamada cevap Edge Function'da
- * kontrol edilecek ve doğru şık istemciye önceden gönderilmeyecek.
- * Deneme başlar başlamaz kaydedilir: uygulama kapatılsa da o günün hakkı kullanılmış sayılır.
+ * Y2 soru ekranı + Y3 sonuç. Sunucuda onaylı sorular varsa cevap sunucuda kontrol edilir ve doğru şık
+ * cihaza önceden gelmez; yoksa cihazdaki soru havuzuyla oynanır (quizEngine).
  */
 export default function QuizPlay() {
   const t = useTheme();
   const { refresh } = useApp();
   const [day] = useState(() => quizDay(Date.now()));
-  const ids = useMemo(() => dailyQuestionIds(day, QUESTIONS.map((q) => q.id)), [day]);
-  const [attempt, setAttempt] = useState<repo.QuizAttempt | null>(null);
-  const [idx, setIdx] = useState(0);
+  const engine = useRef<QuizEngine | null>(null);
+  const [q, setQ] = useState<QView | null>(null);
   const [left, setLeft] = useState(QUIZ_SECONDS);
-  const [picked, setPicked] = useState<number | null>(null);
-  const [blocked, setBlocked] = useState(false);
-  const [done, setDone] = useState(false);
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [picked, setPicked] = useState<number | null | undefined>(undefined); // undefined = cevaplanmadı, null = süre doldu
+  const [result, setResult] = useState<AnswerResult | null>(null);
+  const [review, setReview] = useState<ReviewItem[]>([]);
+  const [summary, setSummary] = useState<{ score: number; correctCount: number; total: number; blocked: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    (async () => {
-      const existing = await repo.getAttempt(day);
-      if (existing) {
-        setBlocked(true);
-        setAttempt(existing);
-        return;
-      }
-      const a: repo.QuizAttempt = { day, startedAt: Date.now(), finishedAt: null, score: 0, correctCount: 0, answers: [] };
-      await repo.saveAttempt(a);
-      setAttempt(a);
-    })();
+    let alive = true;
+    openQuiz(day).then(({ engine: e, start }) => {
+      if (!alive) return;
+      engine.current = e;
+      if (start.status === 'done') {
+        setReview(start.review);
+        setSummary({ score: start.score, correctCount: start.correctCount, total: 7, blocked: true });
+      } else setQ(start.question);
+    }).catch((e) => setError(String(e)));
+    return () => {
+      alive = false;
+    };
   }, [day]);
 
-  const q = byId.get(ids[idx])!;
-
-  const answerRef = useRef<(choice: number) => void>(() => {});
-  const running = !!attempt && !blocked && !done && picked === null;
+  const answerRef = useRef<(choice: number | null) => void>(() => {});
+  const running = !!q && picked === undefined && !summary;
   useEffect(() => {
     if (!running) return;
     const deadline = Date.now() + QUIZ_SECONDS * 1000;
-    timer.current = setInterval(() => {
+    const timer = setInterval(() => {
       const remaining = Math.ceil((deadline - Date.now()) / 1000);
       setLeft(Math.max(0, remaining));
-      if (remaining <= 0) answerRef.current(-1);
+      if (remaining <= 0) answerRef.current(null);
     }, 250);
-    return () => {
-      if (timer.current) clearInterval(timer.current);
-    };
-  }, [running, idx]);
+    return () => clearInterval(timer);
+  }, [running, q?.index]);
 
-  const answer = async (choice: number) => {
-    if (!attempt || picked !== null) return;
-    if (timer.current) clearInterval(timer.current);
+  const answer = async (choice: number | null) => {
+    if (!engine.current || !q || picked !== undefined || busy) return;
     setPicked(choice);
-    const correct = choice === q.correct;
-    const pts = answerPoints(correct, left);
-    const next: repo.QuizAttempt = {
-      ...attempt,
-      score: attempt.score + pts,
-      correctCount: attempt.correctCount + (correct ? 1 : 0),
-      answers: [...attempt.answers, { questionId: q.id, choice, correct, secondsLeft: Math.max(0, left) }],
-    };
-    setAttempt(next);
-    await repo.saveAttempt(next);
-    if (pts > 0) await repo.awardOnce(`quiz:${day}:${q.id}`, pts, 'quiz', Date.now());
+    setBusy(true);
+    try {
+      const r = await engine.current.answer(choice, left);
+      setResult(r);
+      setReview((prev) => [...prev, { ...r, text: q.text, choices: q.choices, picked: choice }]);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
   };
 
   useEffect(() => {
     answerRef.current = answer;
   });
 
-  const finish = async () => {
-    if (!attempt) return;
-    let final = { ...attempt, finishedAt: Date.now() };
-    if (attempt.answers.length === ids.length && attempt.answers.every((a) => a.correct)) {
-      final = { ...final, score: final.score + XP.quizAllCorrect };
-      await repo.awardOnce(`quiz:${day}:all`, XP.quizAllCorrect, 'quiz', Date.now());
-    }
-    await repo.saveAttempt(final);
-    setAttempt(final);
-    setDone(true);
-    refresh();
-  };
-
-  const nextQ = () => {
-    if (idx + 1 < ids.length) {
-      setIdx(idx + 1);
-      setPicked(null);
+  const nextQ = async () => {
+    const e = engine.current!;
+    const n = await e.next();
+    if (n) {
+      setQ(n);
+      setPicked(undefined);
+      setResult(null);
       setLeft(QUIZ_SECONDS);
-    } else finish();
+    } else {
+      setSummary({ ...e.score(), blocked: false });
+      refresh();
+    }
   };
 
-  if (!attempt) return <Screen><Txt muted>Hazırlanıyor...</Txt></Screen>;
+  if (error) {
+    return (
+      <Screen edges={['bottom']}>
+        <Txt>Yarışma şu an açılamadı. İnternet bağlantını kontrol edip tekrar dene.</Txt>
+        <Button label="Lobiye dön" onPress={() => router.back()} />
+      </Screen>
+    );
+  }
+  if (!q && !summary) return <Screen><Txt muted>Hazırlanıyor...</Txt></Screen>;
 
-  if (blocked || done) {
+  if (summary) {
     return (
       <Screen edges={['bottom']}>
         <Card tone="hero" style={{ alignItems: 'center' }}>
-          <Txt size={48} weight="black" color={t.heroInk}>{attempt.score}</Txt>
-          <Txt color={t.heroMuted}>puan · {attempt.correctCount}/{ids.length} doğru</Txt>
+          <Txt size={48} weight="black" color={t.heroInk}>{summary.score}</Txt>
+          <Txt color={t.heroMuted}>puan · {summary.correctCount}/{summary.total} doğru</Txt>
         </Card>
-        {blocked && !done ? <Txt muted>Bugünkü hakkını kullandın. Yeni sorular yarın.</Txt> : null}
-        {attempt.answers.map((a) => {
-          const qq = byId.get(a.questionId)!;
-          return (
-            <Card key={a.questionId} tone={a.correct ? 'green' : undefined}>
-              <Txt weight="black">{a.correct ? 'Doğru' : a.choice === -1 ? 'Süre doldu' : 'Olmadı'} · {qq.text}</Txt>
-              <Txt>Cevap: {qq.choices[qq.correct]}. {qq.explanation}</Txt>
-              <Txt size={12} muted>Kaynak: {qq.source}</Txt>
-            </Card>
-          );
-        })}
+        {summary.blocked ? <Txt muted>Bugünkü hakkını kullandın. Yeni sorular yarın.</Txt> : null}
+        {review.map((a, i) => (
+          <Card key={i} tone={a.correct ? 'green' : undefined}>
+            <Txt weight="black">{a.correct ? 'Doğru' : a.picked === null ? 'Süre doldu' : 'Olmadı'} · {a.text}</Txt>
+            <Txt>Cevap: {a.choices[a.correctIndex]}. {a.explanation}</Txt>
+            {a.source ? <Txt size={12} muted>Kaynak: {a.source}</Txt> : null}
+          </Card>
+        ))}
         <Button label="Lobiye dön" onPress={() => router.back()} />
       </Screen>
     );
   }
 
-  const answered = picked !== null;
-  const ok = answered && picked === q.correct;
+  const cur = q!;
+  const answered = picked !== undefined;
+  const ok = !!result?.correct;
   return (
     <Screen edges={['bottom']}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Txt weight="black">Soru {idx + 1}/{ids.length}</Txt>
+        <Txt weight="black">Soru {cur.index + 1}/{cur.total}</Txt>
         <Txt weight="black" color={left <= 5 ? t.red : t.ink} accessibilityLiveRegion="polite">{Math.max(0, left)} sn</Txt>
       </View>
       <ProgressBar value={Math.max(0, left) / QUIZ_SECONDS} color={left <= 5 ? t.red : t.green} />
-      <Txt size={13} weight="bold" color={t.gold}>{CATEGORY_LABELS[q.category]}</Txt>
-      <Txt size={22} weight="black">{q.text}</Txt>
+      <Txt size={13} weight="bold" color={t.gold}>{cur.category}</Txt>
+      <Txt size={22} weight="black">{cur.text}</Txt>
       <View style={{ gap: 10 }}>
-        {q.choices.map((c, i) => {
+        {cur.choices.map((c, i) => {
           let bg = t.card;
           let bd = t.line;
-          if (answered && i === q.correct) {
+          if (result && i === result.correctIndex) {
             bg = t.greenSoft;
             bd = t.green;
           } else if (answered && i === picked) {
-            bg = t.redSoft;
-            bd = t.red;
+            bg = result ? t.redSoft : t.card;
+            bd = result ? t.red : t.gold;
           }
           return (
             <Pressable
@@ -162,17 +152,19 @@ export default function QuizPlay() {
           );
         })}
       </View>
-      {answered ? (
+      {result ? (
         <>
           <Card tone={ok ? 'green' : undefined}>
             <Txt>
-              <Txt weight="black">{ok ? 'Doğru! ' : picked === -1 ? 'Süre doldu. ' : 'Olmadı. '}</Txt>
-              {q.explanation}
+              <Txt weight="black">{ok ? `Doğru! +${result.points} ` : picked === null ? 'Süre doldu. ' : 'Olmadı. '}</Txt>
+              {result.explanation}
             </Txt>
-            <Txt size={12} muted>Kaynak: {q.source}</Txt>
+            {result.source ? <Txt size={12} muted>Kaynak: {result.source}</Txt> : null}
           </Card>
-          <Button label={idx + 1 < ids.length ? 'Sonraki soru' : 'Sonucu gör'} onPress={nextQ} />
+          <Button label={cur.index + 1 < cur.total ? 'Sonraki soru' : 'Sonucu gör'} onPress={nextQ} />
         </>
+      ) : answered ? (
+        <Txt muted>Kontrol ediliyor...</Txt>
       ) : null}
     </Screen>
   );

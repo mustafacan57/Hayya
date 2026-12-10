@@ -46,6 +46,8 @@ function Inner() {
         <Stack.Screen name="yarisma-oyna" options={{ title: 'Günün yarışması', headerBackVisible: false, gestureEnabled: false }} />
         <Stack.Screen name="arkadas-ekle" options={{ title: 'Arkadaş ekle', presentation: 'modal' }} />
         <Stack.Screen name="ortak-seri" options={{ title: 'Ortak seri' }} />
+        <Stack.Screen name="yeni-ortak-seri" options={{ title: 'Yeni ortak seri', presentation: 'modal' }} />
+        <Stack.Screen name="davet/[code]" options={{ title: 'Davet', presentation: 'modal' }} />
         <Stack.Screen name="seccade-kanit" options={{ title: 'Seccade kanıtı', presentation: 'fullScreenModal' }} />
         <Stack.Screen name="cami-checkin" options={{ title: 'Cami check-in', presentation: 'modal' }} />
         <Stack.Screen name="rozetler" options={{ title: 'Rozetler' }} />
