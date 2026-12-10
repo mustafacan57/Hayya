@@ -63,11 +63,11 @@ export const DARK: Palette = {
 };
 
 export const FONT = {
-  regular: 'Nunito_400Regular',
-  semibold: 'Nunito_600SemiBold',
-  bold: 'Nunito_700Bold',
-  extrabold: 'Nunito_800ExtraBold',
-  black: 'Nunito_900Black',
+  regular: 'PlusJakartaSans_400Regular',
+  semibold: 'PlusJakartaSans_600SemiBold',
+  bold: 'PlusJakartaSans_700Bold',
+  extrabold: 'PlusJakartaSans_800ExtraBold',
+  black: 'PlusJakartaSans_800ExtraBold',
 };
 
 const ThemeCtx = createContext<Palette>(LIGHT);

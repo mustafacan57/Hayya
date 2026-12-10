@@ -1,6 +1,7 @@
 import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import React from 'react';
+import { Platform } from 'react-native';
 import { TabIcon } from '../../components/icons';
 import { useApp } from '../../state/AppContext';
 import { FONT, useTheme } from '../../theme';
@@ -15,8 +16,8 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarActiveTintColor: t.ink,
         tabBarInactiveTintColor: t.muted,
-        tabBarStyle: { backgroundColor: t.card, borderTopColor: t.line },
-        tabBarLabelStyle: { fontFamily: FONT.extrabold, fontSize: 12 },
+        tabBarStyle: { backgroundColor: t.card, borderTopColor: t.line, ...(Platform.OS === 'web' ? { height: 68, paddingTop: 4, paddingBottom: 6 } : null) },
+        tabBarLabelStyle: { fontFamily: FONT.extrabold, fontSize: 11, lineHeight: 14 },
       }}
     >
       <Tabs.Screen name="index" options={{ title: 'Bugün', tabBarIcon: ({ color }) => <TabIcon name="today" color={String(color)} /> }} />
