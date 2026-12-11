@@ -394,4 +394,36 @@ exception when insufficient_privilege then raise notice 'ok  gelir tablolarına 
 end $$;
 reset role;
 
+-- ================================================================ Canlı sayaç (push-to-start)
+with n as (insert into auth.users (id) values (gen_random_uuid()) returning id) insert into t (k, u) select 'u4', id from n;
+select pg_temp.as_user((select u from t where k = 'u4'));
+set role authenticated;
+select public.set_live_countdown('a1b2c3d4e5f6a7b8c9d0', jsonb_build_array(
+  jsonb_build_object('prayer_day', current_date, 'prayer', 'dhuhr', 'ends_at', now() + interval '20 minutes'),
+  jsonb_build_object('prayer_day', current_date, 'prayer', 'asr', 'ends_at', now() + interval '3 hours'),
+  jsonb_build_object('prayer_day', current_date, 'prayer', 'maghrib', 'ends_at', now() - interval '1 hour'),
+  jsonb_build_object('prayer_day', current_date, 'prayer', 'isha', 'ends_at', now() + interval '25 minutes')), 'file:///x/amblem.png');
+do $$ begin
+  perform count(*) from public.live_countdown_deadlines;
+  raise exception 'FAIL tablo okundu';
+exception when insufficient_privilege then raise notice 'ok  sayaç tabloları kullanıcıya kapalı';
+end $$;
+reset role;
+select pg_temp.eq('geçmiş bitiş kaydedilmez', (select count(*) from public.live_countdown_deadlines where user_id = (select u from t where k = 'u4')), 3::bigint);
+set role service_role;
+select pg_temp.eq('son 30 dakikadaki iki vakit hazır', (select count(*) from public.due_live_countdowns() where user_id = (select u from t where k = 'u4')), 2::bigint);
+reset role;
+insert into public.prayer_logs (id, user_id, prayer_day, prayer, status, marked_at)
+values (gen_random_uuid(), (select u from t where k = 'u4'), current_date, 'isha', 'on_time', now());
+set role service_role;
+select pg_temp.eq('kılınan vakit için sayaç gitmez', (select string_agg(prayer, ',') from public.due_live_countdowns() where user_id = (select u from t where k = 'u4')), 'dhuhr');
+select pg_temp.eq('gönderildi işareti', public.mark_live_countdowns_sent(jsonb_build_array(jsonb_build_object('user_id', (select u from t where k = 'u4'), 'prayer_day', current_date, 'prayer', 'dhuhr'))), 1);
+select pg_temp.eq('aynı sayaç ikinci kez gitmez', (select count(*) from public.due_live_countdowns() where user_id = (select u from t where k = 'u4')), 0::bigint);
+reset role;
+select pg_temp.as_user((select u from t where k = 'u4'));
+set role authenticated;
+select public.set_live_countdown(null, '[]'::jsonb);
+reset role;
+select pg_temp.eq('kapatınca jeton ve plan silinir', (select count(*) from public.live_countdown_deadlines where user_id = (select u from t where k = 'u4')), 0::bigint);
+
 \echo 'TÜM SUNUCU TESTLERİ GEÇTİ'

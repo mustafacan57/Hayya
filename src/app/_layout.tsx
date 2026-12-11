@@ -57,6 +57,7 @@ function Inner() {
         <Stack.Screen name="ayarlar/index" options={{ title: 'Ayarlar' }} />
         <Stack.Screen name="ayarlar/konum" options={{ title: 'Konum' }} />
         <Stack.Screen name="ayarlar/bildirimler" options={{ title: 'Bildirimler' }} />
+        <Stack.Screen name="ayarlar/alarm" options={{ title: 'Sabah alarmı' }} />
         <Stack.Screen name="ayarlar/gizlilik" options={{ title: 'Gizlilik' }} />
         <Stack.Screen name="ayarlar/hesap" options={{ title: 'Hesap' }} />
         <Stack.Screen name="ayarlar/yasal" options={{ title: 'Yasal metinler' }} />

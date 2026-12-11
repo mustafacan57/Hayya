@@ -4,6 +4,16 @@ import { Platform } from 'react-native';
 import { PlannedNotification } from '../domain/notificationPlan';
 
 const CHANNEL = 'vakit';
+const ALARM_CHANNEL = 'sabah-alarmi';
+export const ALARM_SOUND = 'sabah_alarm.wav';
+
+export interface AlarmNotification {
+  id: string;
+  at: number;
+  title: string;
+  body: string;
+  day: string;
+}
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -27,6 +37,18 @@ export async function ensureChannel(): Promise<void> {
     // eslint-disable-next-line import/namespace -- enum, tip dosyasından yeniden dışa aktarılıyor
     importance: Notifications.AndroidImportance.DEFAULT,
     lightColor: '#E9B949',
+  });
+  await Notifications.setNotificationChannelAsync(ALARM_CHANNEL, {
+    name: 'Sabah alarmı',
+    // eslint-disable-next-line import/namespace -- enum, tip dosyasından yeniden dışa aktarılıyor
+    importance: Notifications.AndroidImportance.MAX,
+    sound: ALARM_SOUND,
+    vibrationPattern: [0, 600, 400, 600, 400, 600],
+    // eslint-disable-next-line import/namespace -- enum, tip dosyasından yeniden dışa aktarılıyor
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    // eslint-disable-next-line import/namespace -- enum, tip dosyasından yeniden dışa aktarılıyor
+    audioAttributes: { usage: Notifications.AndroidAudioUsage.ALARM, contentType: Notifications.AndroidAudioContentType.SONIFICATION },
+    lightColor: '#E7BE55',
   });
 }
 
@@ -64,7 +86,7 @@ export async function requestPermission(): Promise<boolean> {
  * Bildirimler tamamen yerel zamanlanır. Her yeniden planlamada eskiler silinip yenileri kurulur
  * (iOS en fazla 64 bekleyen bildirime izin verir; plan 48 ile sınırlı).
  */
-export async function scheduleAll(items: PlannedNotification[]): Promise<number> {
+export async function scheduleAll(items: PlannedNotification[], alarms: AlarmNotification[] = []): Promise<number> {
   if (!(await hasPermission())) return 0;
   await ensureChannel();
   await Notifications.cancelAllScheduledNotificationsAsync();
@@ -81,6 +103,18 @@ export async function scheduleAll(items: PlannedNotification[]): Promise<number>
       // tek bir bildirim kurulamazsa diğerlerine devam
     }
   }
+  for (const a of alarms) {
+    try {
+      await Notifications.scheduleNotificationAsync({
+        identifier: a.id,
+        content: { title: a.title, body: a.body, sound: ALARM_SOUND, interruptionLevel: 'timeSensitive', data: { kind: 'alarm', day: a.day, prayer: 'fajr' } },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: a.at, channelId: ALARM_CHANNEL },
+      });
+      n++;
+    } catch {
+      // diğer alarmlara devam
+    }
+  }
   return n;
 }
 
@@ -94,5 +128,14 @@ export async function sendPreview(title: string, body: string): Promise<void> {
   await Notifications.scheduleNotificationAsync({
     content: { title, body },
     trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 3, channelId: CHANNEL },
+  });
+}
+
+/** Alarm ayarında "Sesi dinle": 3 sn sonra alarm sesiyle örnek. */
+export async function previewAlarm(): Promise<void> {
+  await ensureChannel();
+  await Notifications.scheduleNotificationAsync({
+    content: { title: 'Sabah namazı vakti', body: 'Haydi namaza. Alarm sesi böyle çalacak.', sound: ALARM_SOUND, interruptionLevel: 'timeSensitive' },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 3, channelId: ALARM_CHANNEL },
   });
 }

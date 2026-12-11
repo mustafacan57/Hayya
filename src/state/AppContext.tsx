@@ -10,14 +10,17 @@ import { dailyQuests, Quest } from '../domain/quests';
 import { QUIZ_SECONDS } from '../domain/quiz';
 import { computeStats } from '../domain/stats';
 import { closeDay, displayStreak, initialStreak, MAX_FREEZES, StreakEvent, StreakState } from '../domain/streak';
-import { addDays, dateKey, diffDays } from '../domain/time';
+import { addDays, dateKey, diffDays, hhmm } from '../domain/time';
 import { DayTimes, PRAYERS, PrayerKey, PrayerLog } from '../domain/types';
 import { prayerXp, STREAK_MILESTONES, XP } from '../domain/xp';
 import { kvGet, kvSet, getDb } from '../data/db';
 import { ensureTimes } from '../data/prayerTimes';
 import * as repo from '../data/repo';
 import { deleteAllProofs, purgeExpired } from '../data/proofs';
-import { scheduleAll } from '../services/notifications';
+import { AlarmNotification, scheduleAll } from '../services/notifications';
+import { planFajrAlarms } from '../domain/fajrAlarm';
+import { applyCountdown, liveCountdownSupported, pushCountdownSchedule } from '../services/liveCountdown';
+import { planCountdown, upcomingDeadlines } from '../domain/liveCountdown';
 import { mergeSettings, Settings } from './settings';
 
 export const UNDO_WINDOW_MS = 10 * 60 * 1000;
@@ -201,7 +204,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const reschedule = useCallback(async (s: Settings, times: DayTimes[], currentIdx: number, streakNow: number, marked: Set<string>) => {
-    if (!s.notifications.enabled) return;
+    const alarms = fajrAlarmNotifications(s, times, marked);
+    if (!s.notifications.enabled) {
+      await scheduleAll([], alarms);
+      return;
+    }
     const history = await kvGet<Record<string, string>>('humorHistory', {});
     const assignments = await kvGet<Record<string, string>>('humorAssignments', {});
     const days = times.slice(currentIdx);
@@ -227,7 +234,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     await kvSet('humorHistory', nextHistory);
     await kvSet('humorAssignments', nextAssign);
-    await scheduleAll(plan.items);
+    await scheduleAll(plan.items, alarms);
   }, []);
 
   const doRefresh = useCallback(async () => {
@@ -241,7 +248,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const now = Date.now();
     await purgeExpired(now).catch(() => 0);
     const calToday = dateKey(now);
-    const times = await ensureTimes(addDays(calToday, -1), 5, s.place, now);
+    const times = await ensureTimes(addDays(calToday, -1), 9, s.place, now);
     const day = currentPrayerDay(now, times[1], times[0]);
     const idx = times.findIndex((t) => t.date === day.date);
     const nextDay = times[idx + 1];
@@ -302,6 +309,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // bildirim kurulamadıysa uygulama yine çalışsın
     }
+    if (liveCountdownSupported) {
+      // Uygulama kapalıyken sunucunun sayacı başlatabilmesi için: bugünün işaretlenmiş vakitleri hariç yaklaşan bitişler.
+      const deadlines = excused ? [] : upcomingDeadlines(times.slice(idx), s.notifications, now).filter((d) => !(d.prayer_day === day.date && marked.has(`${day.date}:${d.prayer}`)));
+      if (serverEnabled) pushCountdownSchedule(deadlines, s.notifications.liveCountdown).catch(() => {});
+    }
     scheduleSync(day.date, s);
   }, [closePastDays, evaluateBadges, reschedule]);
 
@@ -335,6 +347,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       clearInterval(t);
     };
   }, [refresh]);
+
+  // Uygulama açıkken son 30 dakikaya girilince ya da vakit çıkınca canlı sayacı güncelle (15 sn'lik saat tıkı ile).
+  const countdownKey = useRef('');
+  useEffect(() => {
+    if (!liveCountdownSupported || !snapshot) return;
+    const plan = planCountdown({
+      prayerDay: snapshot.day.date,
+      windows: snapshot.windows,
+      marked: new Set(Object.keys(snapshot.logs) as PrayerKey[]),
+      excused: snapshot.excused,
+      prefs: settings.notifications,
+      now: snapshot.now,
+    });
+    const key = plan.show ? `${plan.prayerDay}:${plan.prayer}` : '-';
+    if (key === countdownKey.current) return;
+    countdownKey.current = key;
+    applyCountdown(plan).catch(() => {});
+  }, [snapshot, settings.notifications]);
 
   // Namaz günü (İmsak) değiştiyse yeniden hesapla
   useEffect(() => {
@@ -491,3 +521,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 }
 
 export const badgeByCode = Object.fromEntries(BADGES.map((b) => [b.code, b]));
+
+/** Sabah alarmı bildirimleri: her gün için alarm, sabah kılınmadıysa 5 ve 10 dk sonra birer tekrar. */
+function fajrAlarmNotifications(s: Settings, times: DayTimes[], marked: Set<string>): AlarmNotification[] {
+  const now = Date.now();
+  const out: AlarmNotification[] = [];
+  for (const a of planFajrAlarms(times, s.fajrAlarm, now, s.excuseMode.on, 7)) {
+    const d = times.find((x) => x.date === a.day)!;
+    const body = a.afterSunrise
+      ? `Güneş doğdu (${hhmm(d.sunrise)}). Sabah namazını kaza olarak kılabilirsin.`
+      : `Haydi namaza. Ezan okundu (${hhmm(d.imsak)}), güneşin doğuşu ${hhmm(d.sunrise)}.`;
+    out.push({ id: a.id, at: a.at, day: a.day, title: 'Sabah namazı vakti', body });
+    // iOS 64 bekleyen bildirim sınırı yüzünden tekrarlar yalnızca sıradaki alarm için kurulur.
+    if (out.length > 1 || marked.has(`${a.day}:fajr`)) continue;
+    for (const m of [5, 10]) {
+      const at = a.at + m * 60_000;
+      if (at > now && (a.afterSunrise || at < d.sunrise)) out.push({ id: `${a.id}:+${m}`, at, day: a.day, title: 'Sabah namazı', body: 'Hâlâ uyuyor musun? Vakit daralıyor.' });
+    }
+  }
+  return out;
+}

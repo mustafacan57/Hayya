@@ -5,6 +5,7 @@ import { PRAYER_NAMES, PRAYERS } from '../../domain/types';
 import { requestPermission, sendPreview } from '../../services/notifications';
 import { PRAYER_TEXTS } from '../../content/notificationTexts';
 import { useApp } from '../../state/AppContext';
+import { liveCountdownSupported } from '../../services/liveCountdown';
 import { INTENSITY_HELP, INTENSITY_OPTIONS } from '../../content/intensity';
 
 const QUIET_OPTIONS = [
@@ -39,6 +40,14 @@ export default function NotificationSettings() {
       <Card style={{ paddingVertical: 4 }}>
         <ToggleRow title="Espri" subtitle="Miraç'ın komik seri bildirimleri" value={n.humor} onChange={(v) => set({ humor: v })} />
         <ToggleRow title="Yarışma hatırlatması" subtitle="Her gün 10:00" value={n.quizReminder} onChange={(v) => set({ quizReminder: v })} />
+        {liveCountdownSupported ? (
+          <ToggleRow
+            title="Canlı sayaç"
+            subtitle="Kılınmamış vaktin son 30 dakikası Dynamic Island ve kilit ekranında geri sayılır"
+            value={n.liveCountdown}
+            onChange={(v) => set({ liveCountdown: v })}
+          />
+        ) : null}
       </Card>
       <Txt weight="black">Sessiz saatler</Txt>
       <Segmented<QuietKey>

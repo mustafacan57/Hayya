@@ -46,6 +46,9 @@
             ]
           }
         ]
+      },
+      "entitlements": {
+        "com.apple.developer.usernotifications.time-sensitive": true
       }
     },
     "android": {
@@ -91,7 +94,10 @@
       [
         "expo-notifications",
         {
-          "color": "#2E9E62"
+          "color": "#2E9E62",
+          "sounds": [
+            "./assets/sounds/sabah_alarm.wav"
+          ]
         }
       ],
       [
@@ -115,7 +121,15 @@
           "iosAppId": "ca-app-pub-3940256099942544~1458002511",
           "delayAppMeasurementInit": true
         }
-      ]
+      ],
+      [
+        "expo-widgets",
+        {
+          "groupIdentifier": "group.app.hayya.mobile",
+          "enablePushNotifications": true
+        }
+      ],
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": false

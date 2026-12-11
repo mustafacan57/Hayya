@@ -56,9 +56,9 @@ supabase/
 1. supabase.com'da **Frankfurt (eu-central-1)** bölgesinde bir proje aç.
 2. Authentication > Sign In / Providers altında **Allow anonymous sign-ins**'i aç. (Uygulama anonim hesapla başlar; Apple/Google/e-posta bağlama 7. aşamada.)
 3. Şemayı kur: `npx supabase link --project-ref <ref>` ve `npx supabase db push`; sonra soruları yükle: SQL Editor'da `supabase/seed.sql`.
-4. Edge Functions: `npx supabase functions deploy purge-proofs nudge-push delete-account` ve gizli anahtarlar:
+4. Edge Functions: `npx supabase functions deploy purge-proofs nudge-push delete-account live-countdown` ve gizli anahtarlar:
    `npx supabase secrets set CRON_SECRET=<rastgele> WEBHOOK_SECRET=<rastgele>`
-5. Zamanlanmış işler (Integrations > Cron): saatte bir `purge-proofs` fonksiyonuna `x-cron-secret` başlığıyla POST. pg_cron açıksa cami kimliği temizliği migration ile kendiliğinden kurulur.
+5. Zamanlanmış işler (Integrations > Cron): saatte bir `purge-proofs`, dakikada bir `live-countdown` fonksiyonuna `x-cron-secret` başlığıyla POST. pg_cron açıksa cami kimliği temizliği migration ile kendiliğinden kurulur.
 6. Database > Webhooks: `nudges` tablosuna INSERT olunca `nudge-push` fonksiyonuna `x-webhook-secret` başlığıyla POST.
 7. Uygulama: `.env.example`'ı `.env` olarak kopyala, `EXPO_PUBLIC_SUPABASE_URL` ve `EXPO_PUBLIC_SUPABASE_ANON_KEY`'i doldur.
 
@@ -69,6 +69,8 @@ supabase/
 - İstemci hiçbir puan tablosuna yazamaz (RLS + yetki). Arkadaşlar yalnızca ad ve "günü kapattı / kapatmadı" görür; mazeret ayrı görünmez.
 - Yarışma: sunucuda **onaylı** (`review_status = 'approved'`) en az 7 soru varsa doğru şık cihaza önceden gitmez, puanı `answer_quiz` verir. Yoksa cihazdaki havuzla oynanır.
 - Seccade fotoğrafı: `create_proof` kuralları kontrol eder (herkes onaylı, vaktinde, 15 dk), dosya özel `proofs` deposuna yüklenir, üyeler 5 dk'lık imzalı linkle görür, 24 saatte silinir.
+- **Canlı sayaç (iPhone, Dynamic Island)**: vakit çıkmadan son 30 dk'da o vakit "Kıldım" işaretli değilse kilit ekranında ve adada geri sayım çıkar, dokununca uygulama açılır. Uygulama açıkken cihaz kendisi başlatır (`src/services/liveCountdown.ios.ts`); kapalıyken sunucu APNs "push-to-start" gönderir: uygulama önümüzdeki ~36 saatin vakit bitişlerini `set_live_countdown` ile yollar, `live-countdown` fonksiyonu dakikada bir vadesi gelenleri işaretlenmemişse başlatır. Gerekenler: Apple Developer'da APNs anahtarı (.p8) ve `npx supabase secrets set APNS_KEY_P8="$(cat AuthKey.p8)" APNS_KEY_ID=<id> APNS_TEAM_ID=<takım> APNS_BUNDLE_ID=app.hayya.mobile APNS_ENV=development` (TestFlight/App Store için `production`). Android'de şimdilik yok.
+- **Sabah alarmı**: bildirim tabanlı (özel ses `sabah_alarm.wav`, iOS'ta "Time Sensitive", Android'de alarm kanalı). "Vakitle birlikte kaydır" açıksa alarm imsaka göre sabit fark korur (imsak 1 dk kayınca alarm da 1 dk kayar). Sessiz mod ve Odak modunu iOS'ta aşamaz; iOS 26 AlarmKit sonraki adım.
 - Cami: konum yalnızca `verify_mosque_checkin` içinde kullanılır, hiçbir tabloya yazılmaz; cihazda da doğrulamadan sonra silinir. Cami listesi `mosques` tablosuna OpenStreetMap'ten yüklenmeli (henüz yüklenmedi).
 
 ## Gelir, premium ve bağış (6. aşama)

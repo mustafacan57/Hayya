@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { Alert, Pressable, View } from 'react-native';
+import { Alert, Image, Pressable, View } from 'react-native';
 import { Celebration } from '../../components/Celebration';
 import { FlameIcon, StarIcon, CheckIcon } from '../../components/icons';
 import { MarkSheet, SheetTarget } from '../../components/MarkSheet';
@@ -92,7 +92,13 @@ export default function Today() {
     <Screen>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <View style={{ flex: 1 }}>
-          <Txt size={24} weight="black" style={{ letterSpacing: -0.5 }}>Hayya</Txt>
+          <Image
+            source={t.dark ? require('../../../assets/logo-yatay-koyu.png') : require('../../../assets/logo-yatay.png')}
+            style={{ width: 112, height: 44, marginLeft: -4 }}
+            resizeMode="contain"
+            accessibilityRole="header"
+            accessibilityLabel="Hayya"
+          />
           <Txt size={13} muted numberOfLines={1}>{longDate(s.day.date)} · {settings.place?.label}</Txt>
         </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>

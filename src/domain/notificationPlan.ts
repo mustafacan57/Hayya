@@ -13,6 +13,8 @@ export interface NotificationPrefs {
   quietHours: { start: string; end: string } | null; // "23:00" - "06:30"
   perPrayer: Record<PrayerKey, boolean>;
   quizReminder: boolean;
+  /** iPhone'da vakit çıkmadan son 30 dakikada canlı sayaç (Dynamic Island / kilit ekranı). */
+  liveCountdown: boolean;
 }
 
 export interface PlannedNotification {
