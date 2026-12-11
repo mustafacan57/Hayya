@@ -43,7 +43,8 @@ function Inner() {
         <Stack.Screen name="istatistik" options={{ title: 'İstatistikler' }} />
         <Stack.Screen name="seri" options={{ title: 'Seri ve dondurucu' }} />
         <Stack.Screen name="dini-gunler" options={{ title: 'Dini günler' }} />
-        <Stack.Screen name="yarisma-oyna" options={{ title: 'Günün yarışması', headerBackVisible: false, gestureEnabled: false }} />
+        <Stack.Screen name="zikirmatik" options={{ title: 'Zikirmatik' }} />
+        <Stack.Screen name="yarisma-oyna" options={{ title: 'Yarışma', headerBackVisible: false, gestureEnabled: false }} />
         <Stack.Screen name="arkadas-ekle" options={{ title: 'Arkadaş ekle', presentation: 'modal' }} />
         <Stack.Screen name="ortak-seri" options={{ title: 'Ortak seri' }} />
         <Stack.Screen name="yeni-ortak-seri" options={{ title: 'Yeni ortak seri', presentation: 'modal' }} />

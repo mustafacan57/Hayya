@@ -139,3 +139,14 @@ export async function previewAlarm(): Promise<void> {
     trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 3, channelId: ALARM_CHANNEL },
   });
 }
+
+/** Hemen gösterilen bildirim (ör. zikir kupası). Web'de ya da izin yoksa sessizce geçer. */
+export async function notifyNow(title: string, body: string): Promise<void> {
+  if (Platform.OS === 'web') return;
+  try {
+    await ensureChannel();
+    await Notifications.scheduleNotificationAsync({ content: { title, body }, trigger: null });
+  } catch {
+    // izin yok ya da desteklenmiyor
+  }
+}

@@ -204,6 +204,7 @@ export default function Today() {
         </Card>
       </Section>
 
+      <Button label="Zikirmatik" variant="secondary" onPress={() => router.push('/zikirmatik')} />
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Button label="Kıble" variant="secondary" onPress={() => router.push('/kible')} style={{ flex: 1 }} />
         <Button label={s.excused ? 'Mazeret modunu kapat' : 'Mazeret modu'} variant="secondary" onPress={() => router.push('/mazeret')} style={{ flex: 1 }} />

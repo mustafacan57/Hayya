@@ -4,6 +4,7 @@ import { LockIcon } from '../components/icons';
 import { Card, Screen, Txt } from '../components/ui';
 import * as repo from '../data/repo';
 import { BADGES } from '../domain/badges';
+import { CUP_LABEL, formatCount, ZIKIR_MILESTONES } from '../domain/zikir';
 import { useFocusData } from '../state/useAsync';
 import { useTheme } from '../theme';
 
@@ -15,6 +16,24 @@ export default function Badges() {
   return (
     <Screen edges={['bottom']}>
       <Txt muted>Rozetlerin yalnızca sana görünür. Mazeret modundaki günler hiçbir rozeti bozmaz.</Txt>
+      <View style={{ gap: 8 }}>
+        <Txt weight="black" size={17}>Zikir kupaları</Txt>
+        <Txt size={13} muted>Zikirmatikteki toplam sayına göre. XP vermez, yalnızca sana görünür.</Txt>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {ZIKIR_MILESTONES.map((m) => {
+            const got = !!earned?.[m.code];
+            return (
+              <Card key={m.code} tone={got ? 'green' : undefined} style={{ width: '48%', flexGrow: 1, alignItems: 'center', gap: 6 }}>
+                <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: got ? m.color : t.line, alignItems: 'center', justifyContent: 'center' }}>
+                  {got ? <Txt size={26}>🏆</Txt> : <LockIcon />}
+                </View>
+                <Txt weight="extrabold" center>{m.name}</Txt>
+                <Txt size={12} muted center>{CUP_LABEL[m.cup]} · {formatCount(m.at)}</Txt>
+              </Card>
+            );
+          })}
+        </View>
+      </View>
       {cats.map((c) => (
         <View key={c} style={{ gap: 8 }}>
           <Txt weight="black" size={17}>{c}</Txt>

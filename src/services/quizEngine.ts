@@ -1,6 +1,6 @@
 import { CATEGORY_LABELS, QuestionCategory, QUESTIONS } from '../content/questions';
 import * as repo from '../data/repo';
-import { answerPoints, dailyQuestionIds, QUIZ_LENGTH, QUIZ_SECONDS } from '../domain/quiz';
+import { answerPoints, attemptKey, QuizDef, QUIZ_LENGTH, QUIZ_SECONDS, quizQuestionIds, QUIZZES } from '../domain/quiz';
 import { XP } from '../domain/xp';
 import { ensureSession, serverEnabled, supabase } from './supabase';
 
@@ -52,8 +52,12 @@ export class LocalQuizEngine implements QuizEngine {
   private attempt: repo.QuizAttempt | null = null;
   private idx = 0;
 
-  constructor(private day: string) {
-    this.ids = dailyQuestionIds(day, QUESTIONS.map((q) => q.id));
+  /** Denemenin yerel anahtarı (günlük: tarih, konu: 'konu-x:tarih') */
+  private key: string;
+
+  constructor(day: string, quiz: QuizDef = QUIZZES[0]) {
+    this.ids = quizQuestionIds(quiz, day, QUESTIONS);
+    this.key = attemptKey(quiz, day);
   }
 
   private view(): QView {
@@ -62,7 +66,7 @@ export class LocalQuizEngine implements QuizEngine {
   }
 
   async start(): Promise<StartResult> {
-    const existing = await repo.getAttempt(this.day);
+    const existing = await repo.getAttempt(this.key);
     if (existing) {
       return {
         status: 'done', score: existing.score, correctCount: existing.correctCount,
@@ -74,7 +78,7 @@ export class LocalQuizEngine implements QuizEngine {
       };
     }
     // Deneme başlar başlamaz kaydedilir: uygulama kapatılsa da o günün hakkı kullanılmış sayılır.
-    this.attempt = { day: this.day, startedAt: Date.now(), finishedAt: null, score: 0, correctCount: 0, answers: [] };
+    this.attempt = { day: this.key, startedAt: Date.now(), finishedAt: null, score: 0, correctCount: 0, answers: [] };
     await repo.saveAttempt(this.attempt);
     return { status: 'ok', question: this.view() };
   }
@@ -89,7 +93,7 @@ export class LocalQuizEngine implements QuizEngine {
       answers: [...a.answers, { questionId: q.id, choice: choice ?? -1, correct, secondsLeft: Math.max(0, secondsLeft) }],
     };
     await repo.saveAttempt(this.attempt);
-    if (points > 0) await repo.awardOnce(`quiz:${this.day}:${q.id}`, points, 'quiz', Date.now());
+    if (points > 0) await repo.awardOnce(`quiz:${this.key}:${q.id}`, points, 'quiz', Date.now());
     return { correct, correctIndex: q.correct, explanation: q.explanation, source: q.source, points };
   }
 
@@ -102,7 +106,7 @@ export class LocalQuizEngine implements QuizEngine {
     let final = { ...a, finishedAt: Date.now() };
     if (a.answers.length === this.ids.length && a.answers.every((x) => x.correct)) {
       final = { ...final, score: final.score + XP.quizAllCorrect };
-      await repo.awardOnce(`quiz:${this.day}:all`, XP.quizAllCorrect, 'quiz', Date.now());
+      await repo.awardOnce(`quiz:${this.key}:all`, XP.quizAllCorrect, 'quiz', Date.now());
     }
     this.attempt = final;
     await repo.saveAttempt(final);
@@ -185,8 +189,9 @@ export class ServerQuizEngine implements QuizEngine {
 }
 
 /** Sunucu motorunu dener; olmazsa (onaylı soru yok, açılmadı, bağlantı yok) yerel motora düşer. */
-export async function openQuiz(day: string): Promise<{ engine: QuizEngine; start: StartResult }> {
-  if (serverEnabled) {
+export async function openQuiz(day: string, quiz: QuizDef = QUIZZES[0]): Promise<{ engine: QuizEngine; start: StartResult }> {
+  // Konu yarışmaları şimdilik yalnızca cihazda (sunucu yalnız günlük yarışmayı puanlar)
+  if (serverEnabled && quiz.kind === 'daily') {
     const local = await repo.getAttempt(day);
     if (!local || local.answers.length === 0) {
       const engine = new ServerQuizEngine(day);
@@ -197,7 +202,7 @@ export async function openQuiz(day: string): Promise<{ engine: QuizEngine; start
       }
     }
   }
-  const engine = new LocalQuizEngine(day);
+  const engine = new LocalQuizEngine(day, quiz);
   return { engine, start: await engine.start() };
 }
 

@@ -48,3 +48,50 @@ export function quizDay(now: number): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
+
+// ---------- Yarışma listesi ----------
+
+export type QuizCategory = 'siyer' | 'kuran' | 'fikih' | 'dini_gunler' | 'ahlak';
+
+export interface QuizDef {
+  id: string;
+  title: string;
+  description: string;
+  /** daily: herkese aynı sorular, sıralamalı, sunucuda puanlanabilir. topic: tek konudan, yalnız cihazda. */
+  kind: 'daily' | 'topic';
+  length: number;
+  category?: QuizCategory;
+  /** Sıralamada (arkadaş tablosu) görünür mü */
+  ranked: boolean;
+}
+
+export const TOPIC_QUIZ_LENGTH = 5;
+
+/**
+ * Yarışma kataloğu. Yeni yarışma eklemek için buraya bir satır yeterli; lobi listeyi buradan çizer.
+ * Konu yarışmaları her gün o konunun havuzundan tohumlu seçilir, günde 1 hak.
+ */
+export const QUIZZES: QuizDef[] = [
+  { id: 'gunluk', title: 'Günün yarışması', description: 'Herkese aynı sorular, arkadaş sıralaması', kind: 'daily', length: QUIZ_LENGTH, ranked: true },
+  { id: 'konu-siyer', title: 'Siyer', description: "Peygamberimizin hayatı", kind: 'topic', length: TOPIC_QUIZ_LENGTH, category: 'siyer', ranked: false },
+  { id: 'konu-kuran', title: "Kur'an ve kıssalar", description: 'Sureler, peygamber kıssaları', kind: 'topic', length: TOPIC_QUIZ_LENGTH, category: 'kuran', ranked: false },
+  { id: 'konu-fikih', title: 'Fıkıh temelleri', description: 'Abdest, namaz, oruç', kind: 'topic', length: TOPIC_QUIZ_LENGTH, category: 'fikih', ranked: false },
+  { id: 'konu-dini-gunler', title: 'Dini günler', description: 'Kandiller, bayramlar, mübarek geceler', kind: 'topic', length: TOPIC_QUIZ_LENGTH, category: 'dini_gunler', ranked: false },
+  { id: 'konu-ahlak', title: 'Ahlak', description: 'Güzel davranışlar, hadislerden öğütler', kind: 'topic', length: TOPIC_QUIZ_LENGTH, category: 'ahlak', ranked: false },
+];
+
+export function quizById(id: string | undefined | null): QuizDef {
+  return QUIZZES.find((q) => q.id === id) ?? QUIZZES[0];
+}
+
+/** Denemenin yerel anahtarı. Günlük yarışma eski kayıtlarla uyumlu kalsın diye yalnızca tarih. */
+export function attemptKey(quiz: QuizDef, day: string): string {
+  return quiz.kind === 'daily' ? day : `${quiz.id}:${day}`;
+}
+
+/** Yarışmanın o günkü soruları. Günlük: tüm havuzdan; konu: yalnız o kategoriden. */
+export function quizQuestionIds(quiz: QuizDef, day: string, pool: { id: number; category: string }[]): number[] {
+  if (quiz.kind === 'daily') return dailyQuestionIds(day, pool.map((q) => q.id), quiz.length);
+  const ids = pool.filter((q) => q.category === quiz.category).map((q) => q.id);
+  return seededShuffle(ids, `hayya-${quiz.id}-${day}`).slice(0, Math.min(quiz.length, ids.length));
+}
