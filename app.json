@@ -131,7 +131,8 @@
         }
       ],
       "expo-asset",
-      "expo-sharing"
+      "expo-sharing",
+      "./plugins/withPurchasesHybridCommonPod"
     ],
     "experiments": {
       "typedRoutes": false
