@@ -189,10 +189,10 @@ export function acceptTap(lastAcceptedAt: number, now: number, touches: number, 
 // ---------- Tesbihat ----------
 
 /** Namaz sonrası tesbihat sırası (yaygın uygulama: 33'er; kontrol edilmeli). */
-export const TESBIHAT: { id: string; name: string; target: number }[] = [
-  { id: 'subhanallah', name: 'Sübhanallah', target: 33 },
-  { id: 'elhamdulillah', name: 'Elhamdülillah', target: 33 },
-  { id: 'allahuekber', name: 'Allahu ekber', target: 33 },
+export const TESBIHAT: { id: string; name: string; target: number; arabic: string; meaning: string }[] = [
+  { id: 'subhanallah', name: 'Sübhanallah', target: 33, arabic: 'سُبْحَانَ اللّٰهِ', meaning: "Allah her türlü eksiklikten uzaktır" },
+  { id: 'elhamdulillah', name: 'Elhamdülillah', target: 33, arabic: 'اَلْحَمْدُ لِلّٰهِ', meaning: "Hamd Allah'a mahsustur" },
+  { id: 'allahuekber', name: 'Allahu ekber', target: 33, arabic: 'اَللّٰهُ أَكْبَرُ', meaning: 'Allah en büyüktür' },
 ];
 const TESBIHAT_IDS = TESBIHAT.map((x) => x.id);
 

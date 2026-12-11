@@ -1,3 +1,5 @@
+import { Amiri_700Bold } from '@expo-google-fonts/amiri';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import {
   PlusJakartaSans_400Regular,
   PlusJakartaSans_600SemiBold,
@@ -6,21 +8,22 @@ import {
   useFonts,
 } from '@expo-google-fonts/plus-jakarta-sans';
 import { Stack } from 'expo-router';
+import { AnimatedSplash, useSplashReady } from '../components/AnimatedSplash';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect } from 'react';
+import React from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppProvider, useApp } from '../state/AppContext';
 import { FONT, ThemeProvider, useTheme } from '../theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+SplashScreen.setOptions({ fade: true, duration: 180 });
 
 function Inner() {
   const t = useTheme();
   const { loading } = useApp();
-  useEffect(() => {
-    if (!loading) SplashScreen.hideAsync().catch(() => {});
-  }, [loading]);
+  // Açılış animasyonu veriler yüklenince ve en kısa süre dolunca kendiliğinden kapanır
+  useSplashReady(!loading);
   if (loading) return null;
   return (
     <>
@@ -43,7 +46,7 @@ function Inner() {
         <Stack.Screen name="istatistik" options={{ title: 'İstatistikler' }} />
         <Stack.Screen name="seri" options={{ title: 'Seri ve dondurucu' }} />
         <Stack.Screen name="dini-gunler" options={{ title: 'Dini günler' }} />
-        <Stack.Screen name="tesbihat" options={{ title: 'Tesbihat' }} />
+        <Stack.Screen name="tesbihat" options={{ headerShown: false, contentStyle: { backgroundColor: '#07291F' } }} />
         <Stack.Screen name="zikirmatik" options={{ title: 'Zikirmatik' }} />
         <Stack.Screen name="yarisma-oyna" options={{ title: 'Yarışma', headerBackVisible: false, gestureEnabled: false }} />
         <Stack.Screen name="arkadas-ekle" options={{ title: 'Arkadaş ekle', presentation: 'modal' }} />
@@ -83,13 +86,19 @@ export default function RootLayout() {
     PlusJakartaSans_600SemiBold,
     PlusJakartaSans_700Bold,
     PlusJakartaSans_800ExtraBold,
+    Amiri_700Bold,
   });
-  if (!fontsLoaded) return null;
   return (
-    <SafeAreaProvider>
-      <AppProvider>
-        <Themed />
-      </AppProvider>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <AnimatedSplash>
+        {fontsLoaded ? (
+          <SafeAreaProvider>
+            <AppProvider>
+              <Themed />
+            </AppProvider>
+          </SafeAreaProvider>
+        ) : null}
+      </AnimatedSplash>
+    </GestureHandlerRootView>
   );
 }
