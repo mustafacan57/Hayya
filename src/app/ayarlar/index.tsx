@@ -15,6 +15,7 @@ export default function SettingsScreen() {
         <ListRow title="Konum" subtitle={settings.place?.label ?? 'Seçilmedi'} onPress={() => router.push('/ayarlar/konum')} />
         <ListRow title="Hesaplama yöntemi" subtitle={`Diyanet İşleri Başkanlığı (Aladhan yöntem ${DIYANET_METHOD})`} />
         <ListRow title="Bildirimler" subtitle={settings.notifications.enabled ? 'Açık' : 'Kapalı'} onPress={() => router.push('/ayarlar/bildirimler')} />
+        <ListRow title="Hesap" subtitle="Misafir hesap, e-posta bağlama" onPress={() => router.push('/ayarlar/hesap')} />
         <ListRow title="Gizlilik" subtitle="İstatistikler, sıralama, verilerim" onPress={() => router.push('/ayarlar/gizlilik')} />
         <ListRow title="Yasal metinler" subtitle="KVKK aydınlatma, açık rıza, kullanım şartları" onPress={() => router.push('/ayarlar/yasal')} />
       </Card>

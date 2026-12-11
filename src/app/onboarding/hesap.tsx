@@ -10,7 +10,7 @@ import { useTheme } from '../../theme';
 
 const KVKK_CONSENT_VERSION = 'taslak-2026-12';
 
-/** O5: Hesap bağlama ve KVKK açık rıza. Bu aşamada yalnızca misafir hesap var (Supabase 5. aşamada). */
+/** O5: Misafir başlangıç ve KVKK açık rıza. E-posta bağlama Ayarlar > Hesap'ta. */
 export default function AccountStep() {
   const t = useTheme();
   const { settings, updateSettings } = useApp();
@@ -21,14 +21,9 @@ export default function AccountStep() {
       <Steps step={5} />
       <Title>Son adım</Title>
       <Card>
-        <Txt weight="black">Misafir olarak devam et</Txt>
-        <Txt muted>Verilerin şimdilik yalnızca bu telefonda tutulur. Arkadaş eklemek veya sıralamaya girmek istediğinde hesabını bağlayabilirsin; misafir verin kaybolmaz.</Txt>
+        <Txt weight="black">Misafir olarak başla</Txt>
+        <Txt muted>Hesap açmana gerek yok. Telefon değiştirdiğinde verilerin kaybolmasın istersen daha sonra Ayarlar › Hesap'tan e-postanı bağlayabilirsin; misafir verin aynen kalır.</Txt>
       </Card>
-      <View style={{ gap: 8 }}>
-        <Button label="Apple ile bağlan (yakında)" variant="secondary" disabled />
-        <Button label="Google ile bağlan (yakında)" variant="secondary" disabled />
-        <Button label="E-posta ile bağlan (yakında)" variant="secondary" disabled />
-      </View>
       <Pressable
         onPress={() => setConsent((c) => !c)}
         accessibilityRole="checkbox"

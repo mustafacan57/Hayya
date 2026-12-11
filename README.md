@@ -88,6 +88,17 @@ supabase/
 
 **SQL testleri (yerel)**: Postgres 15+ ile `PGHOST=... PGUSER=... npm run test:db`. Test, Supabase'in auth/storage şemalarının küçük bir taklidini kurar, tüm migration'ları uygular ve seri, XP, RLS, ortak seri, dürtme, lig, yarışma, seccade kanıtı ve cami kurallarını dener.
 
+## Hesap ve mağaza hazırlığı (7. aşama)
+
+**Hesap**: Herkes misafir (anonim Supabase hesabı) olarak başlar. Ayarlar › Hesap'tan e-posta bağlanır; giriş şifresiz, e-postaya gelen 6 haneli kodla olur. Başka cihazda "Giriş yap" ile aynı hesaba dönülür, namaz kayıtları sunucudan geri yüklenir. Supabase › Auth › Email Templates içinde "Change Email Address" ve "Magic Link" şablonlarına `{{ .Token }}` eklenmeli.
+
+**Derleme (EAS)**
+1. `npx eas init` (app.json'a `extra.eas.projectId` yazar; push bildirimleri bunu ister).
+2. Telefonda deneme: `npx eas build --profile preview --platform android` (APK) veya `--profile development` (dev client).
+3. Mağaza: `npx eas build --profile production --platform all`, ardından `npx eas submit -p ios` / `-p android` (Android önce dahili test kanalına taslak gider).
+
+**Mağaza ayarları**: sürüm 1.0.0, iOS gizlilik manifesti (izleme yok), `ITSAppUsesNonExemptEncryption` false, Android'de mikrofon ve galeri izinleri engelli. Simge ve açılış görseli Miraç'tan üretildi (`assets/images`). Mağaza metinleri, gizlilik etiketleri ve yayın listesi ayrı "mağaza paketi" dokümanında.
+
 ## Kontrol edilmesi gerekenler
 
 - Aladhan'ın Diyanet yöntemi "experimental" işaretli; birkaç şehirde Diyanet'in resmi vakitleriyle karşılaştırılmalı.
