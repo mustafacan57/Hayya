@@ -1,7 +1,7 @@
 import * as Location from 'expo-location';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
-import { Button, Card, Screen, Txt } from '../components/ui';
+import { Button, Card, EmptyState, Screen, Txt } from '../components/ui';
 import { addMosqueCheckin } from '../data/proofs';
 import { MOSQUE_CHECKIN_XP, MOSQUE_MAX_ACCURACY_M, MOSQUE_RADIUS_M } from '../domain/proof';
 import { PRAYER_NAMES, PRAYERS, PrayerKey } from '../domain/types';
@@ -51,7 +51,12 @@ export default function MosqueCheckin() {
     <Screen edges={['bottom']}>
       <Txt size={20} weight="black">{PRAYER_NAMES[prayer]} · cami check-in</Txt>
       {!log?.congregation ? (
-        <Txt>Check-in yalnızca "Cemaatle kıldım" olarak işaretlenen vakitler için.</Txt>
+        <EmptyState
+          kind="arch"
+          title="Önce cemaatle işaretle"
+          body={`Cami check-in yalnızca "Cemaatle kıldım" ya da "Camide cemaatle kıldım" olarak işaretlenen vakitler için açılır.`}
+          action={{ label: 'Bugün ekranına dön', onPress: () => router.back() }}
+        />
       ) : (
         <>
           <Card>

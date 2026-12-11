@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Animated, Dimensions, Easing, Modal, View } from 'react-native';
 import { Celebration as C } from '../state/AppContext';
-import { useTheme } from '../theme';
+import { DISPLAY, useTheme } from '../theme';
 import { Mascot } from './Mascot';
 import { Button, Txt } from './ui';
 
@@ -51,11 +51,11 @@ export function Celebration({ data, onClose }: { data: C | null; onClose: () => 
   if (!data) return null;
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: 'rgba(11,18,38,0.72)', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+      <View style={{ flex: 1, backgroundColor: 'rgba(6,28,21,0.72)', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
         <Confetti />
         <View style={{ backgroundColor: t.bg, borderRadius: 28, padding: 24, alignItems: 'center', gap: 10, width: '100%', maxWidth: 380 }} accessibilityViewIsModal>
           <Mascot mood="excited" size={150} />
-          <Txt size={28} weight="black" center>Beşte beş!</Txt>
+          <Txt size={34} center style={{ fontFamily: DISPLAY, lineHeight: 44 }}>Beşte beş!</Txt>
           <Txt center muted>
             {data.perfect ? 'Bugünün 5 vaktini de vaktinde kıldın.' : 'Bugünün 5 vakti tamam.'} Serin {data.streak} gün oldu, Miraç terlikleriyle havaya zıpladı.
           </Txt>

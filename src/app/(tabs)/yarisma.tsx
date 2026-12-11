@@ -1,16 +1,16 @@
 import { router } from 'expo-router';
 import React from 'react';
-import { View } from 'react-native';
-import { Button, Card, Note, Screen, Section, Title, Txt } from '../../components/ui';
+import { Pressable, View } from 'react-native';
+import { Button, Card, Note, Pill, Screen, Section, Title, Txt } from '../../components/ui';
 import * as repo from '../../data/repo';
-import { QUIZ_LENGTH, QUIZ_OPEN_HOUR, QUIZ_SECONDS, quizDay } from '../../domain/quiz';
+import { attemptKey, QUIZ_LENGTH, QUIZ_OPEN_HOUR, QUIZ_SECONDS, quizDay, QUIZZES } from '../../domain/quiz';
 import { formatDuration, longDate } from '../../domain/time';
 import { quizBoard } from '../../services/social';
 import { useApp } from '../../state/AppContext';
 import { useFocusData, useMountTime } from '../../state/useAsync';
 import { useTheme } from '../../theme';
 
-/** Y1: Yarışma lobisi + Y4: arkadaş sıralaması (sunucu yoksa örnek veri). */
+/** Y1: Yarışma listesi (günlük + konu yarışmaları) + Y4: arkadaş sıralaması (sunucu yoksa örnek veri). */
 export default function QuizLobby() {
   const t = useTheme();
   const { snapshot, settings } = useApp();
@@ -24,7 +24,8 @@ export default function QuizLobby() {
   const { data } = useFocusData(async () => {
     const attempt = await repo.getAttempt(day);
     const local = attempt && attempt.finishedAt ? attempt.score : null;
-    return { attempt, board: await quizBoard(day, me, local) };
+    const topics = await Promise.all(QUIZZES.filter((q) => q.kind === 'topic').map(async (q) => [q.id, await repo.getAttempt(attemptKey(q, day))] as const));
+    return { attempt, topics: Object.fromEntries(topics), board: await quizBoard(day, me, local) };
   }, [day, me]);
   const attempt = data?.attempt ?? null;
   const serverAttempt = data?.board.attempt;
@@ -35,7 +36,7 @@ export default function QuizLobby() {
 
   return (
     <Screen>
-      <Title>Günün yarışması</Title>
+      <Title>Yarışmalar</Title>
       <Card tone="hero">
         <Txt size={13} weight="bold" color={t.goldBright}>{longDate(day).toUpperCase()} · GÜNDE 1 HAK</Txt>
         <Txt size={22} weight="black" color={t.heroInk}>Herkese aynı {QUIZ_LENGTH} soru</Txt>
@@ -50,7 +51,7 @@ export default function QuizLobby() {
           </Txt>
         </Card>
       ) : open ? (
-        <Button label="Başla" onPress={() => router.push('/yarisma-oyna')} />
+        <Button label="Başla" onPress={() => router.push({ pathname: '/yarisma-oyna', params: { quiz: 'gunluk' } })} />
       ) : (
         <Card>
           <Txt weight="bold">Yarışma {String(QUIZ_OPEN_HOUR).padStart(2, '0')}:00'da açılıyor</Txt>
@@ -58,7 +59,39 @@ export default function QuizLobby() {
         </Card>
       )}
 
-      <Section title="Arkadaşlar · bugün">
+      <Section title="Konu yarışmaları">
+        <Txt size={13} muted>Her konudan günde {QUIZZES[1].length} soru, her biri için 1 hak. Sıralamaya girmez, XP kazandırır.</Txt>
+        {QUIZZES.filter((qz) => qz.kind === 'topic').map((qz) => {
+          const a = data?.topics[qz.id] ?? null;
+          // Başlanan deneme hakkı kullanır (uygulama kapatılsa da); basınca sonuç ve açıklamalar açılır
+          const done = !!a;
+          return (
+            <Pressable
+              key={qz.id}
+              onPress={() => router.push({ pathname: '/yarisma-oyna', params: { quiz: qz.id } })}
+              accessibilityRole="button"
+              accessibilityLabel={`${qz.title} yarışması${done ? ', bugün oynandı, sonuçları gör' : ''}`}
+            >
+              <Card tone={done ? 'green' : undefined} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: done ? t.green : t.greenSoft, alignItems: 'center', justifyContent: 'center' }}>
+                  <Txt weight="black" color={done ? '#FFFFFF' : t.green}>{done ? '✓' : qz.length}</Txt>
+                </View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Txt weight="extrabold">{qz.title}</Txt>
+                  <Txt size={13} muted>{qz.description}</Txt>
+                </View>
+                {done ? (
+                  <Txt weight="black">{a!.score} puan</Txt>
+                ) : (
+                  <Pill><Txt size={12} weight="extrabold">Oyna</Txt></Pill>
+                )}
+              </Card>
+            </Pressable>
+          );
+        })}
+      </Section>
+
+      <Section title="Arkadaşlar · günün yarışması">
         <Card>
           {board.length === 0 ? <Txt muted>Bugün henüz oynayan arkadaşın yok.</Txt> : null}
           {board.map((b, i) => (

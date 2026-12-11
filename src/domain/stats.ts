@@ -130,7 +130,8 @@ export function computeStats(input: StatsInput): BadgeStats {
     qadaCount: input.logs.filter((l) => l.status === 'qada').length,
     congregationCount: input.logs.filter((l) => l.congregation).length,
     maxConsecutiveFridays: fBest,
-    quizzesPlayed: input.quizzes.length,
+    // Günlük ve konu yarışmaları aynı gün oynanırsa bir gün sayılır (anahtar: 'konu-siyer:YYYY-MM-DD' ya da 'YYYY-MM-DD')
+    quizzesPlayed: new Set(input.quizzes.map((q) => q.day.slice(-10))).size,
     quizPerfect,
     quizLightning,
     categoryCorrect,

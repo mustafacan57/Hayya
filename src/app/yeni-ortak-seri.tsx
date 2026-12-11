@@ -64,7 +64,7 @@ export default function NewGroup() {
               style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 }}
             >
               <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: f.color, alignItems: 'center', justifyContent: 'center' }}>
-                <Txt weight="black" color="#14213D">{(f.name[0] ?? '?').toLocaleUpperCase('tr-TR')}</Txt>
+                <Txt weight="black" color="#10291F">{(f.name[0] ?? '?').toLocaleUpperCase('tr-TR')}</Txt>
               </View>
               <Txt weight="extrabold" style={{ flex: 1 }}>{f.name}</Txt>
               <View style={{ width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: on ? t.green : t.line, backgroundColor: on ? t.green : 'transparent', alignItems: 'center', justifyContent: 'center' }}>

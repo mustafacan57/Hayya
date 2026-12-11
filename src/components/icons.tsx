@@ -68,3 +68,34 @@ export const TabIcon = ({ name, color, size = 24 }: { name: 'today' | 'calendar'
     </Svg>
   );
 };
+
+/** Tesbih: halka şeklinde dizili taneler, altta altın imame ve püskül. */
+export const TesbihIcon = ({ size = 34, color = '#2E9E62', accent = '#E7BE55' }: P & { accent?: string }) => {
+  const cx = 24;
+  const cy = 19;
+  const R = 13;
+  // Alt ortada imameye yer kalsın diye 90°'lik boşluk
+  const beads = Array.from({ length: 13 }, (_, i) => {
+    const a = ((135 + (i * 270) / 12) * Math.PI) / 180;
+    return { x: cx + R * Math.cos(a), y: cy - R * Math.sin(a) };
+  });
+  return (
+    <Svg width={size} height={size} viewBox="0 0 48 48">
+      <Circle cx={cx} cy={cy} r={R} stroke={color} strokeWidth={1.2} strokeOpacity={0.45} fill="none" />
+      {beads.map((b, i) => (
+        <Circle key={i} cx={b.x} cy={b.y} r={3.1} fill={color} />
+      ))}
+      <Rect x={21.6} y={30} width={4.8} height={8} rx={2.4} fill={accent} />
+      <Path d="M24 38 L20.5 46 M24 38 L24 46.5 M24 38 L27.5 46" stroke={accent} strokeWidth={1.6} strokeLinecap="round" />
+    </Svg>
+  );
+};
+
+/** Kubbe + minare silüeti, harita iğnesi içinde: "en yakın cami" düğmesi için. */
+export const MosquePinIcon = ({ size = 20, color = '#1F7A4D' }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24">
+    <Path d="M12 1.5c-4.4 0-8 3.4-8 7.8 0 5.6 6.6 12 7.3 12.7a1 1 0 0 0 1.4 0c.7-.7 7.3-7.1 7.3-12.7 0-4.4-3.6-7.8-8-7.8z" fill={color} />
+    <Path d="M12 4.6c.3.8 1 1.3 1.6 1.6 1.4.6 2.4 1.9 2.4 3.5V13H8V9.7c0-1.6 1-2.9 2.4-3.5.6-.3 1.3-.8 1.6-1.6z" fill="#FFFFFF" />
+    <Rect x={10.9} y={10.2} width={2.2} height={2.8} rx={1.1} fill={color} />
+  </Svg>
+);

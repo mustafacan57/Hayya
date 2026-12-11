@@ -7,6 +7,7 @@ import * as repo from '../../data/repo';
 import { BADGES } from '../../domain/badges';
 import { levelProgress } from '../../domain/levels';
 import { useApp } from '../../state/AppContext';
+import { Medallion } from '../../components/geo';
 import { useFocusData } from '../../state/useAsync';
 import { useTheme } from '../../theme';
 
@@ -27,7 +28,7 @@ export default function Profile() {
     <Screen>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
         <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: t.goldBright, alignItems: 'center', justifyContent: 'center' }}>
-          <Txt size={26} weight="black" color="#14213D">{name[0].toUpperCase()}</Txt>
+          <Txt size={26} weight="black" color="#10291F">{name[0].toUpperCase()}</Txt>
         </View>
         <View style={{ flex: 1 }}>
           <Txt size={22} weight="black">{name}</Txt>
@@ -69,7 +70,10 @@ export default function Profile() {
         <Card>
           <Txt weight="black">Son rozetler</Txt>
           {earnedList.slice(0, 3).map((b) => (
-            <Txt key={b.code}>🏅 {b.name}</Txt>
+            <View key={b.code} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Medallion size={30} earned tint="#C59B27" center={t.dark ? '#0A3629' : '#0F4C3A'} />
+              <Txt weight="bold">{b.name}</Txt>
+            </View>
           ))}
         </Card>
       ) : null}
@@ -92,7 +96,9 @@ export default function Profile() {
 
       <Card style={{ paddingVertical: 4 }}>
         <ListRow title="Rozetler" subtitle={`${earnedList.length}/${BADGES.length - BADGES.filter((b) => b.secret).length}+ kazanıldı`} onPress={() => router.push('/rozetler')} />
-        <ListRow title="Market" subtitle="Seri dondurucu" onPress={() => router.push('/market')} />
+        <ListRow title="Zikirmatik" subtitle="Kaldığın yerden devam, zikir kupaları" onPress={() => router.push('/zikirmatik')} />
+        <ListRow title="Market" subtitle="Seri dondurucu, ödüllü reklam" onPress={() => router.push('/market')} />
+        <ListRow title="Premium" subtitle="Reklamsız, ayda 2 dondurucu" onPress={() => router.push('/premium')} />
         <ListRow title="İstatistikler" onPress={() => router.push('/istatistik')} />
         <ListRow title="Ayarlar" subtitle="Konum, tema, bildirimler, gizlilik" onPress={() => router.push('/ayarlar')} />
       </Card>

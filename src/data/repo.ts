@@ -59,6 +59,29 @@ export async function insertLog(input: Omit<PrayerLog, 'id' | 'markedAt'>, now: 
   return log;
 }
 
+/** Sunucudan geri yükleme: kayıtları outbox'a koymadan yazar (zaten sunucuda). Var olan vakit üzerine yazmaz. */
+export async function importLogs(rows: { id: string; prayer_day: string; prayer: string; status: string; congregation: boolean; friday: boolean; marked_at: string }[]): Promise<number> {
+  const d = await getDb();
+  let n = 0;
+  await d.withTransactionAsync(async () => {
+    for (const r of rows) {
+      const at = Date.parse(r.marked_at);
+      const res = await d.runAsync(
+        `INSERT OR IGNORE INTO local_prayer_logs (id, prayer_day, prayer, status, congregation, friday, marked_at, client_tz, deleted, updated_at, synced)
+         SELECT ?, ?, ?, ?, ?, ?, ?, NULL, 0, ?, 1 WHERE NOT EXISTS (SELECT 1 FROM local_prayer_logs WHERE prayer_day = ? AND prayer = ?)`,
+        r.id, r.prayer_day, r.prayer, r.status, r.congregation ? 1 : 0, r.friday ? 1 : 0, at, at, r.prayer_day, r.prayer,
+      );
+      n += res.changes;
+    }
+  });
+  return n;
+}
+
+export async function importExcused(days: string[]): Promise<void> {
+  const d = await getDb();
+  for (const day of days) await d.runAsync('INSERT OR IGNORE INTO excused_days (day) VALUES (?)', day);
+}
+
 export async function deleteLog(log: PrayerLog, now: number): Promise<void> {
   const d = await getDb();
   await d.withTransactionAsync(async () => {

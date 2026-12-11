@@ -14,9 +14,11 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: t.ink,
+        // Sekmeler arası yumuşak geçiş (opaklık; GPU dostu)
+        animation: 'fade',
+        tabBarActiveTintColor: t.dark ? '#8FD9B0' : t.green,
         tabBarInactiveTintColor: t.muted,
-        tabBarStyle: { backgroundColor: t.card, borderTopColor: t.line, ...(Platform.OS === 'web' ? { height: 68, paddingTop: 4, paddingBottom: 6 } : null) },
+        tabBarStyle: { backgroundColor: t.card, borderTopColor: t.line, elevation: 0, ...(Platform.OS === 'web' ? { height: 68, paddingTop: 4, paddingBottom: 6 } : null) },
         tabBarLabelStyle: { fontFamily: FONT.extrabold, fontSize: 11, lineHeight: 14 },
       }}
     >

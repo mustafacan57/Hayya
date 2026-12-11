@@ -1,6 +1,6 @@
 import React from 'react';
 import { View } from 'react-native';
-import { Card, ProgressBar, Screen, Txt } from '../components/ui';
+import { Card, EmptyState, Loading, ProgressBar, Screen, Txt } from '../components/ui';
 import * as repo from '../data/repo';
 import { completionStats } from '../domain/stats';
 import { dateKey } from '../domain/time';
@@ -17,11 +17,16 @@ export default function Stats() {
   const { snapshot } = useApp();
   const mountTime = useMountTime();
   const today = snapshot?.day.date ?? dateKey(mountTime);
-  const { data } = useFocusData(async () => {
+  const { data, error, reload } = useFocusData(async () => {
     const [logs, excused] = await Promise.all([repo.allLogs(), repo.excusedDays()]);
     return { week: completionStats(logs, excused, today, 7), month: completionStats(logs, excused, today, 30) };
   }, [today]);
-  if (!data) return <Screen edges={['bottom']}><Txt muted>Yükleniyor...</Txt></Screen>;
+  if (!data)
+    return (
+      <Screen edges={['bottom']}>
+        {error ? <EmptyState tone="error" kind="star" title="İstatistikler açılamadı" body="Kayıtların cihazda güvende; okuma sırasında bir sorun oldu." action={{ label: 'Tekrar dene', onPress: reload }} /> : <Loading />}
+      </Screen>
+    );
 
   return (
     <Screen edges={['bottom']}>

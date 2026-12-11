@@ -4,20 +4,24 @@ import { serverEnabled } from '../services/supabase';
 import { syncNow } from '../services/sync';
 import { QUESTIONS } from '../content/questions';
 import { BADGES, newlyEarned } from '../domain/badges';
-import { planNotifications } from '../domain/notificationPlan';
+import { inQuietHours, planNotifications, PlannedNotification } from '../domain/notificationPlan';
+import { reportReminders } from '../domain/reports';
 import { allowedMark, currentPrayerDay, prayerWindows, Window } from '../domain/prayerDay';
 import { dailyQuests, Quest } from '../domain/quests';
 import { QUIZ_SECONDS } from '../domain/quiz';
 import { computeStats } from '../domain/stats';
 import { closeDay, displayStreak, initialStreak, MAX_FREEZES, StreakEvent, StreakState } from '../domain/streak';
-import { addDays, dateKey, diffDays } from '../domain/time';
+import { addDays, dateKey, diffDays, hhmm } from '../domain/time';
 import { DayTimes, PRAYERS, PrayerKey, PrayerLog } from '../domain/types';
 import { prayerXp, STREAK_MILESTONES, XP } from '../domain/xp';
 import { kvGet, kvSet, getDb } from '../data/db';
 import { ensureTimes } from '../data/prayerTimes';
 import * as repo from '../data/repo';
 import { deleteAllProofs, purgeExpired } from '../data/proofs';
-import { scheduleAll } from '../services/notifications';
+import { AlarmNotification, scheduleAll } from '../services/notifications';
+import { planFajrAlarms } from '../domain/fajrAlarm';
+import { applyCountdown, liveCountdownSupported, pushCountdownSchedule } from '../services/liveCountdown';
+import { planCountdown, upcomingDeadlines } from '../domain/liveCountdown';
 import { mergeSettings, Settings } from './settings';
 
 export const UNDO_WINDOW_MS = 10 * 60 * 1000;
@@ -64,6 +68,8 @@ interface Ctx {
   undo: (prayer: PrayerKey) => Promise<void>;
   setExcuseMode: (on: boolean, reason?: string) => Promise<void>;
   buyFreeze: () => Promise<{ ok: boolean; reason?: string }>;
+  /** Ödüllü reklam izlendikten sonra (cihazdaki gösterim; sunucuda ödülü SSV verir). */
+  adReward: (kind: 'freeze' | 'xp') => Promise<{ ok: boolean; reason?: string }>;
   tapMascot: () => Promise<void>;
   resetAll: () => Promise<void>;
 }
@@ -77,6 +83,9 @@ export function useApp(): Ctx {
 }
 
 const categoryOf = Object.fromEntries(QUESTIONS.map((q) => [q.id, q.category]));
+
+/** Ödüllü reklam günlük sınırları (sunucudaki grant_ad_reward ile aynı). */
+export const AD_DAILY_LIMIT = { freeze: 1, xp: 3 } as const;
 
 // Sunucu senkronu arka planda ve gecikmeli çalışır; ekranı bekletmez. Sunucu ayarlı değilse hiçbir şey yapmaz.
 let syncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -93,6 +102,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [settings, setSettings] = useState<Settings>(mergeSettings(null));
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  // Bildirim eylemi ya da toast'taki "Geri al" gibi gecikmeli çağrılar eski kapanıştaki veriyi görmesin
+  const snapRef = useRef(snapshot);
+  useEffect(() => {
+    snapRef.current = snapshot;
+  }, [snapshot]);
+  const marking = useRef(new Set<PrayerKey>());
   const [error, setError] = useState<string | null>(null);
   const [events, setEvents] = useState<StreakEvent[]>([]);
   const [celebration, setCelebration] = useState<Celebration | null>(null);
@@ -196,7 +211,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const reschedule = useCallback(async (s: Settings, times: DayTimes[], currentIdx: number, streakNow: number, marked: Set<string>) => {
-    if (!s.notifications.enabled) return;
+    const alarms = fajrAlarmNotifications(s, times, marked);
+    if (!s.notifications.enabled) {
+      await scheduleAll([], alarms);
+      return;
+    }
     const history = await kvGet<Record<string, string>>('humorHistory', {});
     const assignments = await kvGet<Record<string, string>>('humorAssignments', {});
     const days = times.slice(currentIdx);
@@ -222,7 +241,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     await kvSet('humorHistory', nextHistory);
     await kvSet('humorAssignments', nextAssign);
-    await scheduleAll(plan.items);
+    // Haftalık (Pazar) ve ay sonu raporu hatırlatmaları, 21:00; sessiz saatlere denk gelirse atlanır
+    const now = Date.now();
+    const reports: PlannedNotification[] = reportReminders(dateKey(now), 8, now)
+      .filter((r) => !inQuietHours(r.at, s.notifications.quietHours ?? null))
+      .map((r) => ({
+        id: r.id,
+        at: r.at,
+        kind: 'report' as const,
+        day: r.day,
+        title: r.kind === 'month' ? `${monthName(r.day)} raporun hazır` : 'Haftalık raporun hazır',
+        body: r.kind === 'month' ? 'Bu ay kaç gün eksiksiz kıldın, kaç vakit kaçtı? Miraç özetledi.' : 'Bu haftanın namaz özeti seni bekliyor.',
+      }));
+    await scheduleAll([...plan.items, ...reports], alarms);
   }, []);
 
   const doRefresh = useCallback(async () => {
@@ -236,7 +267,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const now = Date.now();
     await purgeExpired(now).catch(() => 0);
     const calToday = dateKey(now);
-    const times = await ensureTimes(addDays(calToday, -1), 5, s.place, now);
+    const times = await ensureTimes(addDays(calToday, -1), 9, s.place, now);
     const day = currentPrayerDay(now, times[1], times[0]);
     const idx = times.findIndex((t) => t.date === day.date);
     const nextDay = times[idx + 1];
@@ -297,6 +328,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // bildirim kurulamadıysa uygulama yine çalışsın
     }
+    if (liveCountdownSupported) {
+      // Uygulama kapalıyken sunucunun sayacı başlatabilmesi için: bugünün işaretlenmiş vakitleri hariç yaklaşan bitişler.
+      const deadlines = excused ? [] : upcomingDeadlines(times.slice(idx), s.notifications, now).filter((d) => !(d.prayer_day === day.date && marked.has(`${day.date}:${d.prayer}`)));
+      if (serverEnabled) pushCountdownSchedule(deadlines, s.notifications.liveCountdown).catch(() => {});
+    }
     scheduleSync(day.date, s);
   }, [closePastDays, evaluateBadges, reschedule]);
 
@@ -323,13 +359,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (st === 'active') refresh();
     });
     const t = setInterval(() => {
-      setSnapshot((snap) => (snap ? { ...snap, now: Date.now() } : snap));
+      const nowMs = Date.now();
+      const cur = snapRef.current;
+      // Uygulama açıkken İmsak geçerse yeni namaz gününe geç (eski güne işaret düşmesin)
+      if (cur && nowMs >= cur.nextDay.imsak) {
+        refresh();
+        return;
+      }
+      setSnapshot((snap) => (snap ? { ...snap, now: nowMs } : snap));
     }, 15000);
     return () => {
       sub.remove();
       clearInterval(t);
     };
   }, [refresh]);
+
+  // Uygulama açıkken son 30 dakikaya girilince ya da vakit çıkınca canlı sayacı güncelle (15 sn'lik saat tıkı ile).
+  const countdownKey = useRef('');
+  useEffect(() => {
+    if (!liveCountdownSupported || !snapshot) return;
+    const plan = planCountdown({
+      prayerDay: snapshot.day.date,
+      windows: snapshot.windows,
+      marked: new Set(Object.keys(snapshot.logs) as PrayerKey[]),
+      excused: snapshot.excused,
+      prefs: settings.notifications,
+      now: snapshot.now,
+    });
+    const key = plan.show ? `${plan.prayerDay}:${plan.prayer}` : '-';
+    if (key === countdownKey.current) return;
+    countdownKey.current = key;
+    applyCountdown(plan).catch(() => {});
+  }, [snapshot, settings.notifications]);
 
   // Namaz günü (İmsak) değiştiyse yeniden hesapla
   useEffect(() => {
@@ -347,38 +408,45 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const mark = useCallback(
     async (prayer: PrayerKey, kind: MarkKind) => {
-      const snap = snapshot;
+      const snap = snapRef.current;
       if (!snap || snap.excused) return;
-      const now = Date.now();
-      const allowed = allowedMark(snap.windows[prayer], snap.nextDay.imsak, now);
-      const status = kind === 'qada' ? 'qada' : 'on_time';
-      if (allowed !== status) throw new Error(status === 'qada' ? 'Bu vakit için kaza işareti yapılamaz.' : 'Vakit girmeden ya da çıktıktan sonra "vaktinde" işaretlenemez.');
-      const congregation = kind === 'congregation' || kind === 'mosque' || kind === 'friday';
-      const log = await repo.insertLog({ prayerDay: snap.day.date, prayer, status, congregation, friday: kind === 'friday' }, now);
-      await repo.awardOnce(`prayer:${snap.day.date}:${prayer}`, prayerXp(status, congregation), 'prayer', now);
-      if (prayer === 'fajr' && status === 'on_time' && now - snap.windows.fajr.start <= 15 * 60000) {
-        await kvSet('earlyFajr', (await kvGet<number>('earlyFajr', 0)) + 1);
+      // Çift dokunma / yarış durumu: aynı vakit aynı anda iki kez kaydedilmesin
+      if (snap.logs[prayer] || marking.current.has(prayer)) return;
+      marking.current.add(prayer);
+      try {
+        const now = Date.now();
+        const allowed = allowedMark(snap.windows[prayer], snap.nextDay.imsak, now);
+        const status = kind === 'qada' ? 'qada' : 'on_time';
+        if (allowed !== status) throw new Error(status === 'qada' ? 'Bu vakit için kaza işareti yapılamaz.' : 'Vakit girmeden ya da çıktıktan sonra "vaktinde" işaretlenemez.');
+        const congregation = kind === 'congregation' || kind === 'mosque' || kind === 'friday';
+        const log = await repo.insertLog({ prayerDay: snap.day.date, prayer, status, congregation, friday: kind === 'friday' }, now);
+        await repo.awardOnce(`prayer:${snap.day.date}:${prayer}`, prayerXp(status, congregation), 'prayer', now);
+        if (prayer === 'fajr' && status === 'on_time' && now - snap.windows.fajr.start <= 15 * 60000) {
+          await kvSet('earlyFajr', (await kvGet<number>('earlyFajr', 0)) + 1);
+        }
+        const logs = { ...snap.logs, [prayer]: log };
+        const done = PRAYERS.filter((p) => logs[p]).length;
+        if (done === 5) {
+          const perfect = PRAYERS.every((p) => logs[p]!.status === 'on_time');
+          let gained = 0;
+          if (await repo.awardOnce(`day:${snap.day.date}`, XP.dayComplete, 'prayer', now)) gained += XP.dayComplete;
+          if (perfect && (await repo.awardOnce(`perfect:${snap.day.date}`, XP.perfectBonus, 'prayer', now))) gained += XP.perfectBonus;
+          const streakNow = displayStreak(snap.streakState, 5, false);
+          const bonus = STREAK_MILESTONES[streakNow];
+          if (bonus && (await repo.awardOnce(`milestone:${streakNow}`, bonus, 'streak', now))) gained += bonus;
+          setCelebration({ day: snap.day.date, streak: streakNow, xp: gained + prayerXp(status, congregation), perfect });
+        }
+        await refresh();
+      } finally {
+        marking.current.delete(prayer);
       }
-      const logs = { ...snap.logs, [prayer]: log };
-      const done = PRAYERS.filter((p) => logs[p]).length;
-      if (done === 5) {
-        const perfect = PRAYERS.every((p) => logs[p]!.status === 'on_time');
-        let gained = 0;
-        if (await repo.awardOnce(`day:${snap.day.date}`, XP.dayComplete, 'prayer', now)) gained += XP.dayComplete;
-        if (perfect && (await repo.awardOnce(`perfect:${snap.day.date}`, XP.perfectBonus, 'prayer', now))) gained += XP.perfectBonus;
-        const streakNow = displayStreak(snap.streakState, 5, false);
-        const bonus = STREAK_MILESTONES[streakNow];
-        if (bonus && (await repo.awardOnce(`milestone:${streakNow}`, bonus, 'streak', now))) gained += bonus;
-        setCelebration({ day: snap.day.date, streak: streakNow, xp: gained + prayerXp(status, congregation), perfect });
-      }
-      await refresh();
     },
-    [snapshot, refresh],
+    [refresh],
   );
 
   const undo = useCallback(
     async (prayer: PrayerKey) => {
-      const snap = snapshot;
+      const snap = snapRef.current;
       const log = snap?.logs[prayer];
       if (!snap || !log) return;
       const now = Date.now();
@@ -389,7 +457,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       await repo.revertRef(`perfect:${snap.day.date}`, now);
       await refresh();
     },
-    [snapshot, refresh],
+    [refresh],
   );
 
   const setExcuseMode = useCallback(
@@ -416,6 +484,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await kvSet('streak', { ...st, freezesOwned: st.freezesOwned + 1 });
     await repo.addFreezeEvent('acquire', 'xp', null, now);
     await repo.enqueue('freeze.buy', { at: new Date(now).toISOString() });
+    await refresh();
+    return { ok: true };
+  }, [refresh]);
+
+  const adReward = useCallback(async (kind: 'freeze' | 'xp') => {
+    const now = Date.now();
+    const today = dateKey(now);
+    const key = `adCount:${today}:${kind}`;
+    const n = await kvGet<number>(key, 0);
+    if (n >= AD_DAILY_LIMIT[kind]) return { ok: false, reason: 'Bugünlük reklam hakkın doldu.' };
+    if (kind === 'freeze') {
+      const st = await kvGet<StreakState | null>('streak', null);
+      if (!st) return { ok: false, reason: 'Önce bir gün tamamla.' };
+      if (st.freezesOwned >= MAX_FREEZES) return { ok: false, reason: 'Envanterde en fazla 2 dondurucu durabilir.' };
+      await kvSet('streak', { ...st, freezesOwned: st.freezesOwned + 1 });
+      await repo.addFreezeEvent('acquire', 'ad', null, now);
+    } else {
+      await repo.awardOnce(`ad:${today}:${n + 1}`, XP.adReward, 'ad', now);
+    }
+    await kvSet(key, n + 1);
     await refresh();
     return { ok: true };
   }, [refresh]);
@@ -455,13 +543,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       undo,
       setExcuseMode,
       buyFreeze,
+      adReward,
       tapMascot,
       resetAll,
     }),
-    [loading, settings, snapshot, error, events, celebration, newBadges, updateSettings, refresh, mark, undo, setExcuseMode, buyFreeze, tapMascot, resetAll],
+    [loading, settings, snapshot, error, events, celebration, newBadges, updateSettings, refresh, mark, undo, setExcuseMode, buyFreeze, adReward, tapMascot, resetAll],
   );
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }
 
 export const badgeByCode = Object.fromEntries(BADGES.map((b) => [b.code, b]));
+
+/** Sabah alarmı bildirimleri: her gün için alarm, sabah kılınmadıysa 5 ve 10 dk sonra birer tekrar. */
+function fajrAlarmNotifications(s: Settings, times: DayTimes[], marked: Set<string>): AlarmNotification[] {
+  const now = Date.now();
+  const out: AlarmNotification[] = [];
+  for (const a of planFajrAlarms(times, s.fajrAlarm, now, s.excuseMode.on, 7)) {
+    const d = times.find((x) => x.date === a.day)!;
+    const body = a.afterSunrise
+      ? `Güneş doğdu (${hhmm(d.sunrise)}). Sabah namazını kaza olarak kılabilirsin.`
+      : `Haydi namaza. Ezan okundu (${hhmm(d.imsak)}), güneşin doğuşu ${hhmm(d.sunrise)}.`;
+    out.push({ id: a.id, at: a.at, day: a.day, title: 'Sabah namazı vakti', body });
+    // iOS 64 bekleyen bildirim sınırı yüzünden tekrarlar yalnızca sıradaki alarm için kurulur.
+    if (out.length > 1 || marked.has(`${a.day}:fajr`)) continue;
+    for (const m of [5, 10]) {
+      const at = a.at + m * 60_000;
+      if (at > now && (a.afterSunrise || at < d.sunrise)) out.push({ id: `${a.id}:+${m}`, at, day: a.day, title: 'Sabah namazı', body: 'Hâlâ uyuyor musun? Vakit daralıyor.' });
+    }
+  }
+  return out;
+}
+
+const MONTHS_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+function monthName(day: string): string {
+  return MONTHS_TR[Number(day.slice(5, 7)) - 1] ?? '';
+}

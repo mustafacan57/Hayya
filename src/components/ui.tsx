@@ -14,7 +14,15 @@ import {
   ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { FONT, useTheme } from '../theme';
+import Animated, { Easing, FadeIn, Keyframe } from 'react-native-reanimated';
+import { DISPLAY, FONT, MOTION, useTheme } from '../theme';
+import { EmptyArt, EmptyKind, GeoPattern } from './geo';
+
+/** Ekran içeriği: kısa bir opaklık + 8 pt yükselme ile oturur (yalnızca transform/opacity). */
+const screenIn = new Keyframe({
+  0: { opacity: 0, transform: [{ translateY: 8 }] },
+  100: { opacity: 1, transform: [{ translateY: 0 }], easing: Easing.out(Easing.cubic) },
+}).duration(MOTION.slow);
 
 type Weight = keyof typeof FONT;
 
@@ -38,7 +46,7 @@ export function Txt({
 
 export function Title({ children, style }: { children: React.ReactNode; style?: StyleProp<TextStyle> }) {
   return (
-    <Txt size={26} weight="black" style={[{ letterSpacing: -0.5 }, style]} accessibilityRole="header">
+    <Txt size={30} weight="black" style={[{ fontFamily: DISPLAY, lineHeight: 40, letterSpacing: 0.1 }, style]} accessibilityRole="header">
       {children}
     </Txt>
   );
@@ -46,7 +54,7 @@ export function Title({ children, style }: { children: React.ReactNode; style?: 
 
 export function Screen({ children, scroll = true, padded = true, edges }: { children: React.ReactNode; scroll?: boolean; padded?: boolean; edges?: ('top' | 'bottom')[] }) {
   const t = useTheme();
-  const inner = <View style={[padded && { padding: 20, paddingBottom: 32 }, { gap: 16 }]}>{children}</View>;
+  const inner = <Animated.View entering={screenIn} style={[padded && { padding: 20, paddingBottom: 32 }, { gap: 16 }]}>{children}</Animated.View>;
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }} edges={edges ?? ['top']}>
       {scroll ? <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">{inner}</ScrollView> : <View style={{ flex: 1 }}>{inner}</View>}
@@ -56,8 +64,13 @@ export function Screen({ children, scroll = true, padded = true, edges }: { chil
 
 export function Card({ children, style, tone }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; tone?: 'green' | 'hero' | 'ice' | 'plain' }) {
   const t = useTheme();
-  const bg = tone === 'green' ? t.greenSoft : tone === 'hero' ? t.hero : tone === 'ice' ? (t.dark ? '#1A2C46' : '#EAF3FB') : t.card;
-  return <View style={[{ backgroundColor: bg, borderRadius: 20, padding: 16, borderWidth: tone === 'hero' ? 0 : 1, borderColor: t.line, gap: 10 }, style]}>{children}</View>;
+  const bg = tone === 'green' ? t.greenSoft : tone === 'hero' ? t.hero : tone === 'ice' ? t.iceSoft : t.card;
+  return (
+    <View style={[{ backgroundColor: bg, borderRadius: 20, padding: 16, borderWidth: tone === 'hero' ? 0 : 1, borderColor: t.line, gap: 10, overflow: tone === 'hero' ? 'hidden' : undefined }, style]}>
+      {tone === 'hero' ? <GeoPattern id="kart" opacity={0.08} /> : null}
+      {children}
+    </View>
+  );
 }
 
 export function Button({
@@ -77,7 +90,7 @@ export function Button({
     ghost: { bg: 'transparent', fg: t.muted, border: t.line, shadow: 'transparent' },
     danger: { bg: 'transparent', fg: t.red, border: t.red, shadow: 'transparent' },
     ice: { bg: t.iceDeep, fg: '#FFFFFF', border: 'transparent', shadow: '#1D4E78' },
-    gold: { bg: t.goldBright, fg: '#14213D', border: 'transparent', shadow: '#B8831E' },
+    gold: { bg: t.goldBright, fg: '#10291F', border: 'transparent', shadow: '#B8831E' },
   }[variant];
   const off = disabled || loading;
   return (
@@ -105,7 +118,7 @@ export function Button({
       ]}
       {...rest}
     >
-      {loading ? <ActivityIndicator color={map.fg} /> : <Txt weight="black" size={small ? 14 : 16} color={off && variant !== 'ghost' && variant !== 'secondary' ? t.muted : map.fg}>{label}</Txt>}
+      {loading ? <ActivityIndicator color={map.fg} /> : <Txt weight="black" size={small ? 14 : 16} center color={off && variant !== 'ghost' && variant !== 'secondary' ? t.muted : map.fg}>{label}</Txt>}
     </Pressable>
   );
 }
@@ -149,8 +162,8 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
       {options.map((o) => {
         const on = o.value === value;
         return (
-          <Pressable key={o.value} onPress={() => onChange(o.value)} accessibilityRole="radio" accessibilityState={{ selected: on }} style={{ flex: 1, minHeight: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? t.card : 'transparent' }}>
-            <Txt weight={on ? 'black' : 'bold'} size={14} muted={!on}>{o.label}</Txt>
+          <Pressable key={o.value} onPress={() => onChange(o.value)} accessibilityRole="radio" accessibilityState={{ selected: on }} style={{ flex: 1, minWidth: 0, minHeight: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? t.card : 'transparent', ...(on ? { shadowColor: '#0A3629', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 } : null) }}>
+            <Txt weight={on ? 'black' : 'bold'} size={14} muted={!on} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.75} center style={{ paddingHorizontal: 6 }}>{o.label}</Txt>
           </Pressable>
         );
       })}
@@ -166,10 +179,46 @@ export function Section({ title, children, right }: { title: string; children: R
   return (
     <View style={{ gap: 8 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Txt weight="black" size={17}>{title}</Txt>
+        <Txt size={21} style={{ fontFamily: DISPLAY, lineHeight: 28 }} accessibilityRole="header">{title}</Txt>
         {right}
       </View>
       {children}
     </View>
+  );
+}
+
+/** Boş, yükleniyor ya da hata durumu: İslami motifli küçük illüstrasyon, kısa açıklama ve isteğe bağlı eylem. */
+export function EmptyState({
+  title,
+  body,
+  kind = 'arch',
+  action,
+  tone = 'calm',
+}: {
+  title: string;
+  body?: string;
+  kind?: EmptyKind;
+  action?: { label: string; onPress: () => void };
+  tone?: 'calm' | 'error';
+}) {
+  const t = useTheme();
+  return (
+    <Animated.View entering={FadeIn.duration(MOTION.slow)} style={{ alignItems: 'center', paddingVertical: 20, paddingHorizontal: 12, gap: 8 }}>
+      <EmptyArt kind={kind} size={112} green={tone === 'error' ? t.red : t.green} gold={t.dark ? '#E0B64A' : '#C59B27'} soft={tone === 'error' ? t.redSoft : t.greenSoft} />
+      <Txt size={20} center style={{ fontFamily: DISPLAY, lineHeight: 27, marginTop: 4 }}>{title}</Txt>
+      {body ? <Txt size={14} muted center style={{ maxWidth: 320 }}>{body}</Txt> : null}
+      {action ? <Button small label={action.label} variant="secondary" onPress={action.onPress} style={{ marginTop: 6, minWidth: 160 }} /> : null}
+    </Animated.View>
+  );
+}
+
+/** Yükleniyor durumu: altın halka içinde nefes alan yıldız ve kısa bir cümle. Kısa yüklemelerde 250 ms sonra görünür. */
+export function Loading({ label = 'Hazırlanıyor' }: { label?: string }) {
+  const t = useTheme();
+  return (
+    <Animated.View entering={FadeIn.delay(250).duration(MOTION.base)} style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: 48, gap: 12 }} accessibilityRole="progressbar" accessibilityLabel={label}>
+      <ActivityIndicator color={t.dark ? '#E0B64A' : '#B88B28'} size="large" />
+      <Txt size={14} muted>{label}</Txt>
+    </Animated.View>
   );
 }

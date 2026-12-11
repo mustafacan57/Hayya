@@ -13,3 +13,12 @@ verify_jwt = false   # Database Webhook çağırır; x-webhook-secret başlığ�
 
 [functions.delete-account]
 verify_jwt = true
+
+[functions.admob-ssv]
+verify_jwt = false   # Google çağırır; imza ile doğrulanır
+
+[functions.revenuecat-webhook]
+verify_jwt = false   # RevenueCat çağırır; Authorization başlığıyla korunur
+
+[functions.live-countdown]
+verify_jwt = false   # Cron çağırır; x-cron-secret başlığıyla korunur

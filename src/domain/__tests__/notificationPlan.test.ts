@@ -8,7 +8,7 @@ const prefs: NotificationPrefs = {
   humor: true,
   quietHours: null,
   perPrayer: { fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true },
-  quizReminder: false,
+  quizReminder: false, liveCountdown: true,
 };
 const days = [mkDay('2026-12-11'), mkDay('2026-12-12'), mkDay('2026-12-13')];
 const base = { now: at('2026-12-11', 5, 0), days, prefs, excusedMode: false, marked: new Set<string>(), streak: 12, humorHistory: {}, humorAssignments: {} };

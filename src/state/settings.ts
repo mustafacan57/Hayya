@@ -1,5 +1,6 @@
 import { NotificationPrefs } from '../domain/notificationPlan';
 import { Place } from '../data/prayerTimes';
+import { DEFAULT_FAJR_ALARM, FajrAlarmPrefs } from '../domain/fajrAlarm';
 
 export type ThemePref = 'system' | 'light' | 'dark';
 
@@ -15,6 +16,7 @@ export interface Settings {
   /** KVKK açık rıza kayıtları (yerel). 5. aşamada consents tablosuna gider. */
   consents: { type: string; version: string; granted: boolean; at: number }[];
   excuseMode: { on: boolean; since: string | null };
+  fajrAlarm: FajrAlarmPrefs;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -29,12 +31,14 @@ export const DEFAULT_SETTINGS: Settings = {
     quietHours: null,
     perPrayer: { fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true },
     quizReminder: true,
+    liveCountdown: true,
   },
   notificationsConfigured: false,
   profile: { nickname: '', username: '', gender: null },
   privacy: { statsVisibility: 'private', leaderboardOptIn: false, starsOptIn: false },
   consents: [],
   excuseMode: { on: false, since: null },
+  fajrAlarm: DEFAULT_FAJR_ALARM,
 };
 
 export function mergeSettings(s: Partial<Settings> | null): Settings {
@@ -47,5 +51,6 @@ export function mergeSettings(s: Partial<Settings> | null): Settings {
     profile: { ...base.profile, ...(s.profile ?? {}) },
     privacy: { ...base.privacy, ...(s.privacy ?? {}) },
     excuseMode: { ...base.excuseMode, ...(s.excuseMode ?? {}) },
+    fajrAlarm: { ...base.fajrAlarm, ...(s.fajrAlarm ?? {}) },
   };
 }

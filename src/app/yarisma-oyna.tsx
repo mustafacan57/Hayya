@@ -1,8 +1,9 @@
-import { router } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { ResultAdBanner } from '../components/AdBanner';
 import { Button, Card, ProgressBar, Screen, Txt } from '../components/ui';
-import { quizDay } from '../domain/quiz';
+import { quizById, quizDay } from '../domain/quiz';
 import { AnswerResult, openQuiz, QUIZ_SECONDS, QuizEngine, QView, ReviewItem } from '../services/quizEngine';
 import { useApp } from '../state/AppContext';
 import { useTheme } from '../theme';
@@ -14,7 +15,10 @@ import { useTheme } from '../theme';
 export default function QuizPlay() {
   const t = useTheme();
   const { refresh } = useApp();
+  const params = useLocalSearchParams<{ quiz?: string }>();
+  const quiz = quizById(params.quiz);
   const [day] = useState(() => quizDay(Date.now()));
+  const header = <Stack.Screen options={{ title: quiz.title }} />;
   const engine = useRef<QuizEngine | null>(null);
   const [q, setQ] = useState<QView | null>(null);
   const [left, setLeft] = useState(QUIZ_SECONDS);
@@ -27,18 +31,18 @@ export default function QuizPlay() {
 
   useEffect(() => {
     let alive = true;
-    openQuiz(day).then(({ engine: e, start }) => {
+    openQuiz(day, quiz).then(({ engine: e, start }) => {
       if (!alive) return;
       engine.current = e;
       if (start.status === 'done') {
         setReview(start.review);
-        setSummary({ score: start.score, correctCount: start.correctCount, total: 7, blocked: true });
+        setSummary({ score: start.score, correctCount: start.correctCount, total: quiz.length, blocked: true });
       } else setQ(start.question);
     }).catch((e) => setError(String(e)));
     return () => {
       alive = false;
     };
-  }, [day]);
+  }, [day, quiz]);
 
   const answerRef = useRef<(choice: number | null) => void>(() => {});
   const running = !!q && picked === undefined && !summary;
@@ -89,16 +93,18 @@ export default function QuizPlay() {
   if (error) {
     return (
       <Screen edges={['bottom']}>
+        {header}
         <Txt>Yarışma şu an açılamadı. İnternet bağlantını kontrol edip tekrar dene.</Txt>
-        <Button label="Lobiye dön" onPress={() => router.back()} />
+        <Button label="Yarışmalara dön" onPress={() => router.back()} />
       </Screen>
     );
   }
-  if (!q && !summary) return <Screen><Txt muted>Hazırlanıyor...</Txt></Screen>;
+  if (!q && !summary) return <Screen>{header}<Txt muted>Hazırlanıyor...</Txt></Screen>;
 
   if (summary) {
     return (
       <Screen edges={['bottom']}>
+        {header}
         <Card tone="hero" style={{ alignItems: 'center' }}>
           <Txt size={48} weight="black" color={t.heroInk}>{summary.score}</Txt>
           <Txt color={t.heroMuted}>puan · {summary.correctCount}/{summary.total} doğru</Txt>
@@ -111,7 +117,8 @@ export default function QuizPlay() {
             {a.source ? <Txt size={12} muted>Kaynak: {a.source}</Txt> : null}
           </Card>
         ))}
-        <Button label="Lobiye dön" onPress={() => router.back()} />
+        <Button label="Yarışmalara dön" onPress={() => router.back()} />
+        <ResultAdBanner />
       </Screen>
     );
   }
@@ -121,6 +128,7 @@ export default function QuizPlay() {
   const ok = !!result?.correct;
   return (
     <Screen edges={['bottom']}>
+        {header}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <Txt weight="black">Soru {cur.index + 1}/{cur.total}</Txt>
         <Txt weight="black" color={left <= 5 ? t.red : t.ink} accessibilityLiveRegion="polite">{Math.max(0, left)} sn</Txt>
