@@ -8,7 +8,7 @@ import { dateKey } from '../../domain/time';
 import { useApp } from '../../state/AppContext';
 import { useTheme } from '../../theme';
 
-const KVKK_CONSENT_VERSION = 'taslak-2026-12';
+const KVKK_CONSENT_VERSION = 'taslak-2026-12b';
 
 /** O5: Misafir başlangıç ve KVKK açık rıza. E-posta bağlama Ayarlar > Hesap'ta. */
 export default function AccountStep() {
@@ -34,12 +34,13 @@ export default function AccountStep() {
           {consent ? <CheckIcon size={18} /> : null}
         </View>
         <Txt style={{ flex: 1 }} size={14}>
-          Namaz kayıtlarımın dini inancımı gösteren özel nitelikli kişisel veri olduğunu biliyorum ve uygulamanın bu veriyi işlemesine açık rıza veriyorum.{' '}
+          Kıldığım namaz kayıtlarının serimi ve istatistiklerimi göstermek için işlenmesine onay veriyorum.{' '}
           <Txt size={14} color={t.gold} weight="bold" onPress={() => router.push('/ayarlar/yasal')}>
-            Aydınlatma metni
+            Aydınlatma ve açık rıza metni
           </Txt>
         </Txt>
       </Pressable>
+      <Txt size={12} muted>Namaz kayıtları dini inancı gösterdiği için kanunda özel veri sayılır. Bu yüzden onayını ayrıca soruyoruz. Kayıtların reklam için kullanılmaz ve kimseye satılmaz. Arkadaşların yalnızca senin izin verdiğin kadarını görür. Onayını istediğin an geri çekebilirsin.</Txt>
       <Button
         label="Hayya'ya başla"
         disabled={!consent}
