@@ -1,32 +1,17 @@
-import * as Haptics from 'expo-haptics';
-import { useKeepAwake } from 'expo-keep-awake';
 import { router } from 'expo-router';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, GestureResponderEvent, Modal, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { GestureResponderEvent, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { Button, Card, ProgressBar, Screen, Segmented, ToggleRow, Txt } from '../components/ui';
-import * as repo from '../data/repo';
-import { createZikirSaver, loadZikir } from '../data/zikir';
+import { CupModal, KeepAwake, useZikirStore, vibrate } from '../components/zikirKit';
 import {
-  acceptTap, activeCounter, addCustom, CUP_LABEL, formatCount, missingMilestones, nextMilestone, removeCustom, resetActive,
-  setActive, setTarget, tap, TARGET_OPTIONS, undo, ZikirMilestone, ZikirState,
+  acceptTap, activeCounter, addCustom, CUP_LABEL, formatCount, nextMilestone, removeCustom, resetActive,
+  setActive, setTarget, tap, TARGET_OPTIONS, undo, ZikirState,
 } from '../domain/zikir';
-import { notifyNow } from '../services/notifications';
 import { useTheme } from '../theme';
 
 const RING = 248;
 const STROKE = 14;
-
-function KeepAwake() {
-  useKeepAwake('zikirmatik');
-  return null;
-}
-
-const vibrate = (on: boolean, kind: 'tap' | 'lap' | 'cup') => {
-  if (!on || Platform.OS === 'web') return;
-  if (kind === 'tap') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-  else Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-};
 
 const targetLabel = (n: number) => (n === 0 ? '∞' : formatCount(n));
 
@@ -37,51 +22,19 @@ const targetLabel = (n: number) => (n === 0 ? '∞' : formatCount(n));
  */
 export default function Zikirmatik() {
   const t = useTheme();
-  const [s, setS] = useState<ZikirState | null>(null);
-  const [cup, setCup] = useState<ZikirMilestone | null>(null);
+  const { state: s, ref: stateRef, commit, celebrate, cup, closeCup } = useZikirStore();
   const [undoReset, setUndoReset] = useState<ZikirState | null>(null);
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState('');
   const [newTarget, setNewTarget] = useState('33');
-  const saver = useMemo(() => createZikirSaver(), []);
   const lastTap = useRef(0);
   const touches = useRef(1);
-  const stateRef = useRef<ZikirState | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      const loaded = await loadZikir(Date.now());
-      // Kayıt geri yüklendiyse geçilmiş ama işlenmemiş kupaları sessizce ekle
-      const earned = new Set(Object.keys(await repo.earnedBadges()));
-      for (const m of missingMilestones(loaded.lifetime, earned)) await repo.addBadge(m.code, Date.now());
-      if (alive) setS(loaded);
-    })();
-    const sub = AppState.addEventListener('change', (st) => {
-      if (st !== 'active') saver.flush();
-    });
-    return () => {
-      alive = false;
-      sub.remove();
-      saver.flush();
-    };
-  }, [saver]);
 
   useEffect(() => {
     if (!undoReset) return;
     const id = setTimeout(() => setUndoReset(null), 6000);
     return () => clearTimeout(id);
   }, [undoReset]);
-
-  const commit = useCallback((next: ZikirState) => {
-    stateRef.current = next;
-    setS(next);
-    saver.schedule(next);
-  }, [saver]);
-
-  useEffect(() => {
-    stateRef.current = s;
-  }, [s]);
 
   const onPressIn = (e: GestureResponderEvent) => {
     touches.current = e.nativeEvent.touches?.length ?? 1;
@@ -95,14 +48,8 @@ export default function Zikirmatik() {
     lastTap.current = now;
     const r = tap(cur, now);
     commit(r.state);
-    if (r.milestones.length) {
-      const m = r.milestones[r.milestones.length - 1];
-      vibrate(cur.settings.haptics, 'cup');
-      setCup(m);
-      saver.flush();
-      for (const x of r.milestones) repo.addBadge(x.code, now).catch(() => {});
-      notifyNow(`${CUP_LABEL[m.cup]}: ${m.name}`, `Toplam ${formatCount(m.at)} zikre ulaştın. Allah kabul etsin.`);
-    } else vibrate(cur.settings.haptics, r.lapCompleted ? 'lap' : 'tap');
+    vibrate(cur.settings.haptics, r.milestones.length ? 'done' : r.lapCompleted ? 'step' : 'tap');
+    celebrate(r.milestones);
   };
 
   if (!s) return <Screen edges={['bottom']}><Txt muted>Yükleniyor...</Txt></Screen>;
@@ -116,7 +63,7 @@ export default function Zikirmatik() {
 
   return (
     <Screen edges={['bottom']}>
-      {Platform.OS !== 'web' ? <KeepAwake /> : null}
+      <KeepAwake />
 
       {locked ? (
         <Txt weight="black" size={18} center>{c.name}</Txt>
@@ -252,21 +199,7 @@ export default function Zikirmatik() {
         </View>
       </Modal>
 
-      <Modal visible={!!cup} transparent animationType="fade" onRequestClose={() => setCup(null)}>
-        <View style={{ flex: 1, backgroundColor: 'rgba(11,18,38,0.72)', justifyContent: 'center', alignItems: 'center', padding: 24 }}>
-          {cup ? (
-            <View style={{ backgroundColor: t.bg, borderRadius: 28, padding: 24, gap: 10, alignItems: 'center', width: '100%', maxWidth: 380 }} accessibilityViewIsModal>
-              <View style={{ width: 96, height: 96, borderRadius: 48, backgroundColor: cup.color, alignItems: 'center', justifyContent: 'center' }}>
-                <Txt size={48}>🏆</Txt>
-              </View>
-              <Txt weight="black" size={24} center>{cup.name}</Txt>
-              <Txt weight="extrabold" color={t.gold}>{CUP_LABEL[cup.cup]}</Txt>
-              <Txt center muted>Toplam {formatCount(cup.at)} zikre ulaştın. Allah kabul etsin.</Txt>
-              <Button label="Devam et" onPress={() => setCup(null)} style={{ alignSelf: 'stretch' }} />
-            </View>
-          ) : null}
-        </View>
-      </Modal>
+      <CupModal cup={cup} onClose={closeCup} />
     </Screen>
   );
 }

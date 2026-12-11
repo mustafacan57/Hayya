@@ -102,6 +102,12 @@ export default function Today() {
           <Txt size={13} muted numberOfLines={1}>{longDate(s.day.date)} · {settings.place?.label}</Txt>
         </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Pressable onPress={() => router.push('/tesbihat')} accessibilityRole="button" accessibilityLabel="Tesbihat">
+            <Pill style={{ backgroundColor: t.greenSoft, borderColor: t.green }}>
+              <Txt size={15}>📿</Txt>
+              <Txt weight="extrabold" color={t.green}>Tesbih</Txt>
+            </Pill>
+          </Pressable>
           <Pressable onPress={() => router.push('/seri')} accessibilityRole="button" accessibilityLabel={`${s.streak} günlük seri`}>
             <Pill>
               <FlameIcon inner={false} />

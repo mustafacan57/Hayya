@@ -1,6 +1,6 @@
 import {
   acceptTap, activeCounter, addCustom, crossedMilestones, initialZikirState, missingMilestones, nextMilestone, normalizeZikirState,
-  removeCustom, resetActive, setTarget, tap, undo, ZikirState,
+  removeCustom, resetActive, setTarget, tap, tesbihatDone, tesbihatReset, tesbihatTap, tesbihatUndo, undo, ZikirState,
 } from '../zikir';
 
 const now = 1_000;
@@ -10,7 +10,7 @@ const tapN = (s: ZikirState, n: number) => {
 };
 
 test('hedefe ulaşınca tur tamamlanır, sayaç sıfırdan sürer, toplam düşmez', () => {
-  let s = initialZikirState(now);
+  let s = setTarget(initialZikirState(now), 33, now);
   s = tapN(s, 32);
   const r = tap(s, now);
   expect(r.lapCompleted).toBe(true);
@@ -19,7 +19,7 @@ test('hedefe ulaşınca tur tamamlanır, sayaç sıfırdan sürer, toplam düşm
 });
 
 test('geri al: tur başındaysa önceki tura döner; sıfırla toplamı korur', () => {
-  let s = tapN(initialZikirState(now), 34);
+  let s = tapN(setTarget(initialZikirState(now), 33, now), 34);
   s = undo(s, now);
   expect(activeCounter(s).count).toBe(0);
   s = undo(s, now);
@@ -64,5 +64,39 @@ test('kayıttan geri yükleme bozuk veriye dayanır, özel zikir eklenip kaldır
   s = removeCustom(s, id);
   expect(s.counters.some((c) => c.id === id)).toBe(false);
   expect(s.lifetime).toBe(5);
-  expect(removeCustom(s, 'subhanallah')).toBe(s);
+  expect(removeCustom(s, 'tevhid')).toBe(s);
+});
+
+test('tesbihat: 33 Sübhanallah, 33 Elhamdülillah, 33 Allahu ekber art arda; toplama sayılır', () => {
+  let s = initialZikirState(now);
+  const said: string[] = [];
+  let finished = 0;
+  for (let i = 0; i < 99; i++) {
+    const r = tesbihatTap(s);
+    said.push(r.said);
+    if (r.finished) finished++;
+    s = r.state;
+  }
+  expect([said[0], said[32], said[33], said[66], said[98]]).toEqual(['Sübhanallah', 'Sübhanallah', 'Elhamdülillah', 'Allahu ekber', 'Allahu ekber']);
+  expect(finished).toBe(1);
+  expect(s.tesbihat).toEqual({ phase: 3, count: 0, rounds: 1 });
+  expect(tesbihatDone(s.tesbihat)).toBe(99);
+  expect(s.lifetime).toBe(99);
+  // geri al: bitmiş turdan son Allahu ekber'e döner
+  s = tesbihatUndo(s);
+  expect(s.tesbihat).toEqual({ phase: 2, count: 32, rounds: 0 });
+  // yeni tur baştan
+  s = tesbihatTap(tesbihatTap(s).state).state;
+  expect(s.tesbihat).toEqual({ phase: 0, count: 1, rounds: 1 });
+  s = tesbihatUndo(s);
+  s = tesbihatUndo(s);
+  expect(s.tesbihat).toEqual({ phase: 0, count: 0, rounds: 1 }); // bitmiş tura geri dönülmez
+  expect(tesbihatReset(s).tesbihat).toEqual({ phase: 0, count: 0, rounds: s.tesbihat.rounds });
+});
+
+test('eski kayıttaki tesbihat sayaçları zikirmatikten çıkar, toplam korunur', () => {
+  const r = normalizeZikirState({ counters: [{ id: 'subhanallah', name: 'Sübhanallah', target: 33, count: 3, laps: 0, total: 40 }], lifetime: 0 }, now);
+  expect(r.counters.some((c) => c.id === 'subhanallah')).toBe(false);
+  expect(r.lifetime).toBe(40);
+  expect(r.tesbihat).toEqual({ phase: 0, count: 0, rounds: 0 });
 });

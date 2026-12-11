@@ -35,13 +35,21 @@ export interface ZikirState {
   /** Tüm zikirlerin ömür boyu toplamı: kupalar buna göre */
   lifetime: number;
   settings: ZikirSettings;
+  /** Namaz sonrası tesbihat: Sübhanallah → Elhamdülillah → Allahu ekber, her biri 33 */
+  tesbihat: TesbihatProgress;
+}
+
+export interface TesbihatProgress {
+  /** 0, 1, 2: sıradaki zikir; 3: tamamlandı */
+  phase: number;
+  count: number;
+  /** Tamamlanan tesbihat sayısı */
+  rounds: number;
 }
 
 /** Hazır zikirler. Hedefler yaygın tesbihat sayılarıdır; istenirse değiştirilebilir (kontrol edilmeli). */
+// Sübhanallah / Elhamdülillah / Allahu ekber zikirmatikte değil, ayrı Tesbihat ekranında art arda sayılır.
 export const PRESET_ZIKIRS: { id: string; name: string; target: number }[] = [
-  { id: 'subhanallah', name: 'Sübhanallah', target: 33 },
-  { id: 'elhamdulillah', name: 'Elhamdülillah', target: 33 },
-  { id: 'allahuekber', name: 'Allahu ekber', target: 33 },
   { id: 'tevhid', name: 'Lâ ilâhe illallah', target: 100 },
   { id: 'istigfar', name: 'Estağfirullah', target: 100 },
   { id: 'salavat', name: 'Salavat-ı şerife', target: 100 },
@@ -58,6 +66,7 @@ export function initialZikirState(now: number): ZikirState {
     activeId: PRESET_ZIKIRS[0].id,
     lifetime: 0,
     settings: { ...DEFAULT_ZIKIR_SETTINGS },
+    tesbihat: { phase: 0, count: 0, rounds: 0 },
   };
 }
 
@@ -70,11 +79,15 @@ export function normalizeZikirState(raw: unknown, now: number): ZikirState {
   const counters = Array.isArray(r.counters)
     ? r.counters
         .filter((c): c is ZikirCounter => !!c && typeof c.id === 'string' && typeof c.name === 'string')
+        // Eski sürümdeki tesbihat zikirleri artık Tesbihat ekranında; toplamları ömür boyu toplamda kalır
+        .filter((c) => c.custom || !TESBIHAT_IDS.includes(c.id))
         .map((c) => ({ ...c, target: num(c.target), count: num(c.count), laps: num(c.laps), total: num(c.total), updatedAt: num(c.updatedAt) }))
     : base.counters;
   const list = counters.length ? counters : base.counters;
   const activeId = list.some((c) => c.id === r.activeId) ? (r.activeId as string) : list[0].id;
-  const sumTotals = list.reduce((s, c) => s + c.total, 0);
+  const sumTotals = Array.isArray(r.counters) ? r.counters.reduce((s, c) => s + num(c?.total), 0) : 0;
+  const tb = (r.tesbihat ?? {}) as Partial<TesbihatProgress>;
+  const phase = Math.min(TESBIHAT.length, num(tb.phase));
   return {
     version: 1,
     counters: list,
@@ -82,6 +95,7 @@ export function normalizeZikirState(raw: unknown, now: number): ZikirState {
     // Ömür boyu toplam, zikirlerin toplamından az olamaz
     lifetime: Math.max(num(r.lifetime), sumTotals),
     settings: { ...DEFAULT_ZIKIR_SETTINGS, ...(r.settings ?? {}) },
+    tesbihat: { phase, count: phase < TESBIHAT.length ? Math.min(num(tb.count), TESBIHAT[phase].target - 1) : 0, rounds: num(tb.rounds) },
   };
 }
 
@@ -170,6 +184,81 @@ export function removeCustom(s: ZikirState, id: string): ZikirState {
 export function acceptTap(lastAcceptedAt: number, now: number, touches: number, minGapMs: number): boolean {
   if (touches > 1) return false;
   return now - lastAcceptedAt >= minGapMs;
+}
+
+// ---------- Tesbihat ----------
+
+/** Namaz sonrası tesbihat sırası (yaygın uygulama: 33'er; kontrol edilmeli). */
+export const TESBIHAT: { id: string; name: string; target: number }[] = [
+  { id: 'subhanallah', name: 'Sübhanallah', target: 33 },
+  { id: 'elhamdulillah', name: 'Elhamdülillah', target: 33 },
+  { id: 'allahuekber', name: 'Allahu ekber', target: 33 },
+];
+const TESBIHAT_IDS = TESBIHAT.map((x) => x.id);
+
+export interface TesbihatTapResult {
+  state: ZikirState;
+  /** Bu dokunuşta söylenen zikir (ekranda kısaca belirir) */
+  said: string;
+  /** Bu dokunuşla bir zikrin 33'ü bitti, sıradakine geçildi */
+  phaseCompleted: boolean;
+  /** Üçü de bitti */
+  finished: boolean;
+  milestones: ZikirMilestone[];
+}
+
+/** Tesbihatta bir dokunuş. Her dokunuş zikir toplamına (kupalara) da sayılır. Tamamlandıysa yeni tura başlar. */
+export function tesbihatTap(s: ZikirState): TesbihatTapResult {
+  let { phase, count, rounds } = s.tesbihat;
+  if (phase >= TESBIHAT.length) {
+    phase = 0;
+    count = 0;
+  }
+  const said = TESBIHAT[phase].name;
+  count++;
+  let phaseCompleted = false;
+  let finished = false;
+  if (count >= TESBIHAT[phase].target) {
+    phaseCompleted = true;
+    phase++;
+    count = 0;
+    if (phase >= TESBIHAT.length) {
+      finished = true;
+      rounds++;
+    }
+  }
+  const lifetime = s.lifetime + 1;
+  return {
+    state: { ...s, lifetime, tesbihat: { phase, count, rounds } },
+    said, phaseCompleted, finished,
+    milestones: crossedMilestones(s.lifetime, lifetime),
+  };
+}
+
+/** Tesbihatta son dokunuşu geri alır (önceki zikre geri dönebilir). */
+export function tesbihatUndo(s: ZikirState): ZikirState {
+  let { phase, count, rounds } = s.tesbihat;
+  if (phase === 0 && count === 0) return s;
+  if (phase >= TESBIHAT.length) {
+    phase = TESBIHAT.length - 1;
+    count = TESBIHAT[phase].target - 1;
+    rounds = Math.max(0, rounds - 1);
+  } else if (count > 0) count--;
+  else {
+    phase--;
+    count = TESBIHAT[phase].target - 1;
+  }
+  return { ...s, lifetime: Math.max(0, s.lifetime - 1), tesbihat: { phase, count, rounds } };
+}
+
+export function tesbihatReset(s: ZikirState): ZikirState {
+  return { ...s, tesbihat: { ...s.tesbihat, phase: 0, count: 0 } };
+}
+
+/** 0..99 arası: tesbihatın toplam ilerlemesi */
+export function tesbihatDone(p: TesbihatProgress): number {
+  if (p.phase >= TESBIHAT.length) return TESBIHAT.reduce((a, x) => a + x.target, 0);
+  return TESBIHAT.slice(0, p.phase).reduce((a, x) => a + x.target, 0) + p.count;
 }
 
 // ---------- Kupalar ----------
