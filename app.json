@@ -130,7 +130,8 @@
           "enablePushNotifications": true
         }
       ],
-      "expo-asset"
+      "expo-asset",
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": false
