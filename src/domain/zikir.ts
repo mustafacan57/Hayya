@@ -56,6 +56,8 @@ export const PRESET_ZIKIRS: { id: string; name: string; target: number }[] = [
 ];
 
 export const TARGET_OPTIONS = [33, 99, 100, 500, 1000, 0];
+/** Özel zikir adı için üst sınır: uzun tevhid/dua cümleleri de sığsın. */
+export const ZIKIR_NAME_MAX = 200;
 
 export const DEFAULT_ZIKIR_SETTINGS: ZikirSettings = { haptics: true, locked: false, minGapMs: 90 };
 
@@ -158,7 +160,7 @@ export function setTarget(s: ZikirState, target: number, now: number): ZikirStat
 }
 
 export function addCustom(s: ZikirState, name: string, target: number, now: number): ZikirState {
-  const clean = name.trim().slice(0, 40);
+  const clean = name.replace(/\s+/g, ' ').trim().slice(0, ZIKIR_NAME_MAX);
   if (!clean) return s;
   const id = `ozel-${now.toString(36)}`;
   return {

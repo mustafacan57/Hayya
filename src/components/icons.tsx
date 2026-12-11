@@ -90,3 +90,12 @@ export const TesbihIcon = ({ size = 34, color = '#2E9E62', accent = '#E7BE55' }:
     </Svg>
   );
 };
+
+/** Kubbe + minare silüeti, harita iğnesi içinde: "en yakın cami" düğmesi için. */
+export const MosquePinIcon = ({ size = 20, color = '#1F7A4D' }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24">
+    <Path d="M12 1.5c-4.4 0-8 3.4-8 7.8 0 5.6 6.6 12 7.3 12.7a1 1 0 0 0 1.4 0c.7-.7 7.3-7.1 7.3-12.7 0-4.4-3.6-7.8-8-7.8z" fill={color} />
+    <Path d="M12 4.6c.3.8 1 1.3 1.6 1.6 1.4.6 2.4 1.9 2.4 3.5V13H8V9.7c0-1.6 1-2.9 2.4-3.5.6-.3 1.3-.8 1.6-1.6z" fill="#FFFFFF" />
+    <Rect x={10.9} y={10.2} width={2.2} height={2.8} rx={1.1} fill={color} />
+  </Svg>
+);

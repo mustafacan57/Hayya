@@ -48,6 +48,7 @@ function Inner() {
         <Stack.Screen name="dini-gunler" options={{ title: 'Dini günler' }} />
         <Stack.Screen name="tesbihat" options={{ headerShown: false, contentStyle: { backgroundColor: '#07291F' } }} />
         <Stack.Screen name="zikirmatik" options={{ title: 'Zikirmatik' }} />
+        <Stack.Screen name="rapor" options={{ title: 'Raporlar' }} />
         <Stack.Screen name="yarisma-oyna" options={{ title: 'Yarışma', headerBackVisible: false, gestureEnabled: false }} />
         <Stack.Screen name="arkadas-ekle" options={{ title: 'Arkadaş ekle', presentation: 'modal' }} />
         <Stack.Screen name="ortak-seri" options={{ title: 'Ortak seri' }} />

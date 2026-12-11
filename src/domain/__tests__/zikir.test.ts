@@ -100,3 +100,12 @@ test('eski kayıttaki tesbihat sayaçları zikirmatikten çıkar, toplam korunur
   expect(r.lifetime).toBe(40);
   expect(r.tesbihat).toEqual({ phase: 0, count: 0, rounds: 0 });
 });
+
+test('uzun özel zikir adı 200 karaktere kadar tam kaydedilir', () => {
+  const now = 1_700_000_000_000;
+  const long = "Lâ ilâhe illallâh vela na'budu illa iyyah muhlisine lehud-din velev kerihel kafirun.";
+  const s = addCustom(initialZikirState(now), `  ${long}\n`, 33, now);
+  expect(activeCounter(s).name).toBe(long);
+  const huge = addCustom(initialZikirState(now), 'a'.repeat(300), 33, now);
+  expect(activeCounter(huge).name.length).toBe(200);
+});

@@ -6,10 +6,12 @@ import { FlameIcon, StarIcon, CheckIcon, TesbihIcon } from '../../components/ico
 import { MarkSheet, SheetTarget } from '../../components/MarkSheet';
 import { Mascot, MascotMood } from '../../components/Mascot';
 import { PrayerRow, RowState, SunRow } from '../../components/PrayerRow';
+import { ReportCard } from '../../components/ReportCard';
 import { Button, Card, Note, Pill, ProgressBar, Screen, Section, Txt } from '../../components/ui';
 import { activePrayer, nextPrayer, slotState } from '../../domain/prayerDay';
 import { formatDuration, hhmm, isFriday, longDate } from '../../domain/time';
 import { PRAYER_NAMES, PRAYERS, PrayerKey } from '../../domain/types';
+import { openNearestMosque } from '../../services/mosqueDirections';
 import { anyProofGroup } from '../../services/social';
 import { badgeByCode, UNDO_WINDOW_MS, useApp } from '../../state/AppContext';
 import { useTheme } from '../../theme';
@@ -121,6 +123,8 @@ export default function Today() {
         </View>
       </View>
 
+      <ReportCard today={s.day.date} />
+
       {app.events.length ? (
         <Card tone="ice">
           {app.events.map((e, i) => (
@@ -187,6 +191,7 @@ export default function Today() {
                 canUndo={!!log && now - log.markedAt < UNDO_WINDOW_MS}
                 onPress={() => setSheet({ prayer: p, mode: st === 'missed' ? 'qada' : 'on_time', friday })}
                 onUndo={() => onUndo(p)}
+                onMosque={() => void openNearestMosque()}
               />
               {p === 'fajr' ? <SunRow time={s.day.sunrise} excused={s.excused} /> : null}
             </React.Fragment>

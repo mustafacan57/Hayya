@@ -4,24 +4,26 @@ import { Pressable, View } from 'react-native';
 import { FlameIcon, SnowIcon } from '../../components/icons';
 import { Button, Card, ListRow, Screen, Title, Txt } from '../../components/ui';
 import * as repo from '../../data/repo';
+import { DayMark, dayMark } from '../../domain/reports';
 import { dateKey, longDate, monthName } from '../../domain/time';
-import { DayState, PRAYER_NAMES, PRAYERS, PrayerLog } from '../../domain/types';
+import { PRAYER_NAMES, PRAYERS, PrayerLog } from '../../domain/types';
 import { useApp } from '../../state/AppContext';
 import { useFocusData, useMountTime } from '../../state/useAsync';
 import { Palette, useTheme } from '../../theme';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-function colorFor(state: DayState | 'none' | 'today', t: Palette): { bg: string; fg: string } {
-  switch (state) {
+/** Dengeli tonlar: yeşiller tamam, turuncu 1 eksik, sarı daha fazla eksik (kazası yapılmamış vakitler). */
+function colorFor(mark: DayMark | 'today', t: Palette): { bg: string; fg: string } {
+  switch (mark) {
     case 'perfect':
-      return { bg: '#1F7A4A', fg: '#FFFFFF' };
+      return { bg: t.dark ? '#2E8B5A' : '#2F8F5B', fg: '#FFFFFF' };
     case 'complete':
-      return { bg: t.greenLight, fg: '#14213D' };
-    case 'frozen':
-      return { bg: t.ice, fg: '#14213D' };
-    case 'broken':
-      return { bg: t.dark ? '#3A4256' : '#D5D8DE', fg: t.muted };
+      return { bg: t.dark ? '#3C7A58' : '#8FD0A8', fg: t.dark ? '#FFFFFF' : '#123524' };
+    case 'missed1':
+      return { bg: t.dark ? '#B8743A' : '#F2A65E', fg: t.dark ? '#FFFFFF' : '#4A2606' };
+    case 'missedMany':
+      return { bg: t.dark ? '#A88E3A' : '#F2D36B', fg: t.dark ? '#FFFFFF' : '#4A3B06' };
     case 'excused':
       return { bg: 'transparent', fg: t.muted };
     default:
@@ -48,15 +50,16 @@ export default function Calendar() {
 
   const firstDow = (new Date(ym.y, ym.m, 1).getDay() + 6) % 7;
   const cells: (string | null)[] = [...Array(firstDow).fill(null), ...Array.from({ length: lastDay }, (_, i) => `${ym.y}-${pad(ym.m + 1)}-${pad(i + 1)}`)];
-  const stateOf = (d: string): DayState | 'none' | 'today' => {
+  const doneOn = (d: string) => (data ? data.logs.filter((l) => l.prayerDay === d).length : 0);
+  const markOf = (d: string): DayMark | 'today' => {
     if (!data) return 'none';
-    if (data.excused.has(d)) return 'excused';
     if (d === today) {
+      if (data.excused.has(d)) return 'excused';
       const n = s?.doneCount ?? 0;
       if (n >= 5) return Object.values(s?.logs ?? {}).every((l) => l?.status === 'on_time') ? 'perfect' : 'complete';
       return 'today';
     }
-    return data.sums[d] ?? 'none';
+    return dayMark(data.sums[d], doneOn(d), data.excused.has(d));
   };
   const selLogs: PrayerLog[] = sel && data ? data.logs.filter((l) => l.prayerDay === sel) : [];
   const shift = (k: number) => {
@@ -98,18 +101,19 @@ export default function Calendar() {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
           {cells.map((d, i) => {
             if (!d) return <View key={'e' + i} style={{ width: `${100 / 7}%`, height: 42 }} />;
-            const st = stateOf(d);
+            const st = markOf(d);
             const c = colorFor(st, t);
+            const frozen = data?.sums[d] === 'frozen';
             const isToday = d === today;
             return (
               <View key={d} style={{ width: `${100 / 7}%`, padding: 2 }}>
                 <Pressable
                   onPress={() => setSel(d)}
                   accessibilityRole="button"
-                  accessibilityLabel={`${longDate(d)}`}
+                  accessibilityLabel={`${longDate(d)}${st === 'missed1' ? ', 1 vakit kaçtı' : st === 'missedMany' ? ', birden fazla vakit kaçtı' : st === 'complete' || st === 'perfect' ? ', tamam' : ''}`}
                   style={{ height: 38, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg, borderWidth: isToday || sel === d ? 2 : st === 'excused' ? 1 : 0, borderColor: sel === d ? t.ink : isToday ? t.gold : t.line }}
                 >
-                  <Txt size={12} weight="extrabold" color={c.fg}>{Number(d.slice(8))}{st === 'perfect' ? '★' : ''}</Txt>
+                  <Txt size={12} weight="extrabold" color={c.fg}>{Number(d.slice(8))}{st === 'perfect' ? '★' : frozen ? '❄' : ''}</Txt>
                 </Pressable>
               </View>
             );
@@ -117,10 +121,10 @@ export default function Calendar() {
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
           {[
-            ['#1F7A4A', 'Mükemmel'],
-            [t.greenLight, 'Tamam (kaza dahil)'],
-            [t.ice, 'Donduruldu'],
-            [t.dark ? '#3A4256' : '#D5D8DE', 'Seri koptu'],
+            [colorFor('perfect', t).bg, 'Hepsi vaktinde'],
+            [colorFor('complete', t).bg, 'Tamam (kaza dahil)'],
+            [colorFor('missed1', t).bg, '1 vakit kaçtı'],
+            [colorFor('missedMany', t).bg, '2+ vakit kaçtı'],
             [t.line, 'Henüz değil'],
           ].map(([c, l]) => (
             <View key={l} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -128,6 +132,7 @@ export default function Calendar() {
               <Txt size={12} muted>{l}</Txt>
             </View>
           ))}
+          <Txt size={12} muted>❄ dondurucu kullanıldı · ★ hepsi vaktinde</Txt>
         </View>
       </Card>
 
@@ -152,6 +157,7 @@ export default function Calendar() {
       ) : null}
 
       <Card style={{ paddingVertical: 4 }}>
+        <ListRow title="Raporlar" subtitle="Haftalık ve aylık namaz raporu" onPress={() => router.push('/rapor')} />
         <ListRow title="İstatistikler" subtitle="Haftalık/aylık tamamlama, vakit bazında oran" onPress={() => router.push('/istatistik')} />
         <ListRow title="Seri ve dondurucu" subtitle="Envanter, kullanım geçmişi" onPress={() => router.push('/seri')} />
         <ListRow title="Dini günler" subtitle="Kandiller, bayramlar, Ramazan" onPress={() => router.push('/dini-gunler')} />

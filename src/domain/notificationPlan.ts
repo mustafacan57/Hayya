@@ -22,7 +22,7 @@ export interface PlannedNotification {
   at: number;
   title: string;
   body: string;
-  kind: 'entry' | 'last30' | 'humor' | 'quiz';
+  kind: 'entry' | 'last30' | 'humor' | 'quiz' | 'report';
   day: string;
   prayer?: PrayerKey;
   textKey?: string;

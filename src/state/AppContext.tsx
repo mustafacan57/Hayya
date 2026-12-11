@@ -4,7 +4,8 @@ import { serverEnabled } from '../services/supabase';
 import { syncNow } from '../services/sync';
 import { QUESTIONS } from '../content/questions';
 import { BADGES, newlyEarned } from '../domain/badges';
-import { planNotifications } from '../domain/notificationPlan';
+import { inQuietHours, planNotifications, PlannedNotification } from '../domain/notificationPlan';
+import { reportReminders } from '../domain/reports';
 import { allowedMark, currentPrayerDay, prayerWindows, Window } from '../domain/prayerDay';
 import { dailyQuests, Quest } from '../domain/quests';
 import { QUIZ_SECONDS } from '../domain/quiz';
@@ -234,7 +235,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     await kvSet('humorHistory', nextHistory);
     await kvSet('humorAssignments', nextAssign);
-    await scheduleAll(plan.items, alarms);
+    // Haftalık (Pazar) ve ay sonu raporu hatırlatmaları, 21:00; sessiz saatlere denk gelirse atlanır
+    const now = Date.now();
+    const reports: PlannedNotification[] = reportReminders(dateKey(now), 8, now)
+      .filter((r) => !inQuietHours(r.at, s.notifications.quietHours ?? null))
+      .map((r) => ({
+        id: r.id,
+        at: r.at,
+        kind: 'report' as const,
+        day: r.day,
+        title: r.kind === 'month' ? `${monthName(r.day)} raporun hazır` : 'Haftalık raporun hazır',
+        body: r.kind === 'month' ? 'Bu ay kaç gün eksiksiz kıldın, kaç vakit kaçtı? Miraç özetledi.' : 'Bu haftanın namaz özeti seni bekliyor.',
+      }));
+    await scheduleAll([...plan.items, ...reports], alarms);
   }, []);
 
   const doRefresh = useCallback(async () => {
@@ -540,4 +553,9 @@ function fajrAlarmNotifications(s: Settings, times: DayTimes[], marked: Set<stri
     }
   }
   return out;
+}
+
+const MONTHS_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+function monthName(day: string): string {
+  return MONTHS_TR[Number(day.slice(5, 7)) - 1] ?? '';
 }

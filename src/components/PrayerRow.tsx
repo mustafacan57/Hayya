@@ -3,7 +3,7 @@ import { Pressable, View } from 'react-native';
 import { hhmm } from '../domain/time';
 import { PrayerLog } from '../domain/types';
 import { useTheme } from '../theme';
-import { CheckIcon } from './icons';
+import { CheckIcon, MosquePinIcon } from './icons';
 import { Txt } from './ui';
 
 export type RowState = 'upcoming' | 'current' | 'missed' | 'done';
@@ -22,6 +22,7 @@ export function PrayerRow({
   onPress,
   onUndo,
   dayClosed,
+  onMosque,
 }: {
   name: string;
   time: number;
@@ -33,6 +34,8 @@ export function PrayerRow({
   onPress: () => void;
   onUndo: () => void;
   dayClosed?: boolean;
+  /** Vakit girmiş ve henüz işaretlenmemişken "Camiye yol tarifi" seçeneği. Kıldım işaretlenince kaybolur. */
+  onMosque?: () => void;
 }) {
   const t = useTheme();
   const isCur = state === 'current' && !excused;
@@ -42,13 +45,12 @@ export function PrayerRow({
   else if (state === 'missed') sub += dayClosed ? 'Vakti çıktı' : 'Vakti çıktı · kaza olarak işaretleyebilirsin';
   else if (state === 'current') sub += 'Vakit girdi';
   else sub += 'Vakti girmedi';
+  const showMosque = !!onMosque && !excused && !log && state === 'current';
 
   return (
     <View
       style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
+        gap: 10,
         paddingVertical: 12,
         paddingHorizontal: 14,
         borderRadius: 18,
@@ -58,13 +60,14 @@ export function PrayerRow({
         borderColor: isCur ? t.gold : t.line,
         opacity: excused ? 0.6 : 1,
       }}
-      accessible
-      accessibilityLabel={`${name}, ${hhmm(time)}, ${sub}`}
     >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }} accessible={false}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 }} accessible accessibilityLabel={`${name}, ${hhmm(time)}, ${sub}`}>
       <Txt size={17} weight="extrabold" style={{ width: 54 }}>{hhmm(time)}</Txt>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Txt size={16} weight="extrabold">{name}</Txt>
         <Txt size={13} color={state === 'missed' && !excused ? t.red : t.muted}>{sub}</Txt>
+      </View>
       </View>
       {excused ? null : state === 'done' ? (
         <View style={{ alignItems: 'center', gap: 2 }}>
@@ -104,6 +107,29 @@ export function PrayerRow({
           </Txt>
         </Pressable>
       )}
+      </View>
+      {showMosque ? (
+        <Pressable
+          onPress={onMosque}
+          accessibilityRole="button"
+          accessibilityLabel={`${name} için en yakın camiye yol tarifi al`}
+          style={({ pressed }) => ({
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+            minHeight: 40,
+            paddingHorizontal: 12,
+            borderRadius: 12,
+            backgroundColor: pressed ? t.greenSoft : 'transparent',
+            borderWidth: 1,
+            borderColor: t.line,
+          })}
+        >
+          <MosquePinIcon size={20} color={t.green} />
+          <Txt size={14} weight="bold" style={{ flex: 1 }}>Camiye yol tarifi</Txt>
+          <Txt size={13} muted>En yakın cami ›</Txt>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
