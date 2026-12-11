@@ -12,6 +12,8 @@ export const XP = {
   quizSpeedMax: 5,
   quizAllCorrect: 20,
   friendStreakDay: 10,
+  /** Ödüllü reklam; Namaz Yıldızları puanına sayılmaz. */
+  adReward: 20,
 } as const;
 
 export const STREAK_MILESTONES: Record<number, number> = { 7: 50, 30: 200, 100: 500, 365: 2000 };

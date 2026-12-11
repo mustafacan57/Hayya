@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { ResultAdBanner } from '../components/AdBanner';
 import { Button, Card, ProgressBar, Screen, Txt } from '../components/ui';
 import { quizDay } from '../domain/quiz';
 import { AnswerResult, openQuiz, QUIZ_SECONDS, QuizEngine, QView, ReviewItem } from '../services/quizEngine';
@@ -112,6 +113,7 @@ export default function QuizPlay() {
           </Card>
         ))}
         <Button label="Lobiye dön" onPress={() => router.back()} />
+        <ResultAdBanner />
       </Screen>
     );
   }

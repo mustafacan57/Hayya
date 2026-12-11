@@ -92,7 +92,8 @@ export default function Profile() {
 
       <Card style={{ paddingVertical: 4 }}>
         <ListRow title="Rozetler" subtitle={`${earnedList.length}/${BADGES.length - BADGES.filter((b) => b.secret).length}+ kazanıldı`} onPress={() => router.push('/rozetler')} />
-        <ListRow title="Market" subtitle="Seri dondurucu" onPress={() => router.push('/market')} />
+        <ListRow title="Market" subtitle="Seri dondurucu, ödüllü reklam" onPress={() => router.push('/market')} />
+        <ListRow title="Premium" subtitle="Reklamsız, ayda 2 dondurucu" onPress={() => router.push('/premium')} />
         <ListRow title="İstatistikler" onPress={() => router.push('/istatistik')} />
         <ListRow title="Ayarlar" subtitle="Konum, tema, bildirimler, gizlilik" onPress={() => router.push('/ayarlar')} />
       </Card>

@@ -2,7 +2,7 @@
 
 Namaz takibi, seri, arkadaşlarla ortak seri ve günlük bilgi yarışması. Maskot: **Miraç** (takkeli, kıble pusulalı ve tesbihli yeşil-altın seccade).
 
-React Native + Expo uygulaması önce **cihazda** çalışır (offline öncelikli), bağlantı olunca **Supabase**'e senkron olur (5. aşama). Sunucu ayarlanmamışsa uygulama tamamen yerel çalışır; arkadaş ekranları örnek veri gösterir. Reklam ve gelir (AdMob, RevenueCat) 6. aşamada.
+React Native + Expo uygulaması önce **cihazda** çalışır (offline öncelikli), bağlantı olunca **Supabase**'e senkron olur (5. aşama). Sunucu ayarlanmamışsa uygulama tamamen yerel çalışır; arkadaş ekranları örnek veri gösterir. Reklam, premium ve bağış şeffaflığı 6. aşamada eklendi.
 
 ## Çalıştırma
 
@@ -33,7 +33,8 @@ src/
   components/     Miraç (react-native-svg + Animated), kartlar, alt sayfa, kutlama
 supabase/
   migrations/     Şema, sunucu fonksiyonları, RLS, depolama (sırayla uygulanır)
-  functions/      Edge Functions: purge-proofs, nudge-push, delete-account
+  functions/      Edge Functions: purge-proofs, nudge-push, delete-account, admob-ssv, revenuecat-webhook
+  admin/          Aylık gelir kapanışı şablonu
   seed.sql        50 soru (draft), scripts/gen-question-seed.js üretir
   tests/          SQL testleri ve Supabase taklidi (yalnızca yerel)
 ```
@@ -70,6 +71,21 @@ supabase/
 - Seccade fotoğrafı: `create_proof` kuralları kontrol eder (herkes onaylı, vaktinde, 15 dk), dosya özel `proofs` deposuna yüklenir, üyeler 5 dk'lık imzalı linkle görür, 24 saatte silinir.
 - Cami: konum yalnızca `verify_mosque_checkin` içinde kullanılır, hiçbir tabloya yazılmaz; cihazda da doğrulamadan sonra silinir. Cami listesi `mosques` tablosuna OpenStreetMap'ten yüklenmeli (henüz yüklenmedi).
 
+## Gelir, premium ve bağış (6. aşama)
+
+**Kurallar**
+- Reklam yalnızca iki yerde: marketteki isteğe bağlı **ödüllü reklam** (günde 1 dondurucu, günde 3 × 20 XP) ve **yarışma sonuç ekranındaki** tek reklam alanı. Namaz takibi ekranlarında reklam yok. Reklamlar kişiselleştirilmez, içerik derecesi G.
+- Ödülü **sunucu** verir: AdMob, izleme bitince `admob-ssv` fonksiyonunu imzalı çağırır; imza Google anahtarlarıyla doğrulanır, `grant_ad_reward` sınırları uygular. Aynı işlem iki kez ödül almaz. Reklam XP'si Namaz Yıldızları'na sayılmaz.
+- **Premium** (RevenueCat): reklamsız + her ay 2 dondurucu (envanter en fazla 2). Takip, seri ve yarışma herkese ücretsiz.
+- **Bağış uygulama içinde alınmaz.** "Bağış yap" yalnızca ortak kuruluşun sayfasını açar (`src/content/donation.ts`, kurum kesinleşince doldurulur).
+- **Şeffaflık**: `revenue_months` satırında net kâr, %80 bağış ve %20 geliştirici payı veritabanında otomatik hesaplanır; zarar ayında bağış 0. Gider kalemleri ana toplamlarla tutmazsa ay yayınlanamaz. Yayınlanan aylar, dekont, makbuz ve saha raporları herkese açık; banka referansı gizli. Aylık iş akışı: `supabase/admin/aylik_kapanis.sql`.
+
+**Kurulum**
+1. AdMob: uygulama ve iki reklam birimi (ödüllü, banner) aç. `app.json` içindeki test uygulama kimliklerini kendi kimliklerinle değiştir; birim kimliklerini `.env`'e yaz. Ödüllü birimde "Server-side verification" adresi: `https://<proje>.functions.supabase.co/admob-ssv`.
+2. RevenueCat: proje, `premium` entitlement'ı ve aylık/yıllık paketli bir offering aç; iOS/Android anahtarlarını `.env`'e yaz. Webhook: `revenuecat-webhook` URL'si, Authorization `Bearer <REVENUECAT_WEBHOOK_SECRET>`.
+3. `npx supabase functions deploy admob-ssv revenuecat-webhook` ve `npx supabase secrets set REVENUECAT_WEBHOOK_SECRET=<rastgele>`.
+4. Reklam ve abonelik yerel modül içerir: Expo Go'da kapalıdır, geliştirme build'inde çalışır.
+
 **SQL testleri (yerel)**: Postgres 15+ ile `PGHOST=... PGUSER=... npm run test:db`. Test, Supabase'in auth/storage şemalarının küçük bir taklidini kurar, tüm migration'ları uygular ve seri, XP, RLS, ortak seri, dürtme, lig, yarışma, seccade kanıtı ve cami kurallarını dener.
 
 ## Kontrol edilmesi gerekenler
@@ -77,6 +93,9 @@ supabase/
 - Aladhan'ın Diyanet yöntemi "experimental" işaretli; birkaç şehirde Diyanet'in resmi vakitleriyle karşılaştırılmalı.
 - Dini günler Aladhan'ın Hicri takviminden türetiliyor; Diyanet takviminden 1 gün sapabilir.
 - 50 soru ve bildirim metinleri ilahiyatçı onayından geçmeli. Sunucudaki sorular `draft` girer; onaydan sonra `approved` yapılınca yarışma sunucuya geçer.
+- Mağaza metninde "%80 bağış" ifadesi hukuki ve mağaza incelemesinden geçmeden kullanılmamalı (Apple 2.3.1). Gazze vurgusunun AdMob reklam uygunluğuna etkisi kontrol edilmeli.
+- 18 yaş altı kullanıcılar ve reklam: AdMob'da çocuklara yönelik ayarlar ve mağaza yaş sınıflandırması kontrol edilmeli.
+- Bağış ortağı kurum ve bağış sayfası adresi henüz boş (`src/content/donation.ts`).
 - Supabase bölgesi Frankfurt: yurt dışına veri aktarımı (KVKK) için hukuki dayanak gerekiyor.
 - Sunucu tarafı yerel Postgres'te test edildi; gerçek bir Supabase projesinde uçtan uca henüz denenmedi (proje açılınca yapılmalı).
 - KVKK aydınlatma ve açık rıza metinleri taslaktır; avukat onayı gerekiyor.

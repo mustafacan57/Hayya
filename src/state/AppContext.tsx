@@ -64,6 +64,8 @@ interface Ctx {
   undo: (prayer: PrayerKey) => Promise<void>;
   setExcuseMode: (on: boolean, reason?: string) => Promise<void>;
   buyFreeze: () => Promise<{ ok: boolean; reason?: string }>;
+  /** Ödüllü reklam izlendikten sonra (cihazdaki gösterim; sunucuda ödülü SSV verir). */
+  adReward: (kind: 'freeze' | 'xp') => Promise<{ ok: boolean; reason?: string }>;
   tapMascot: () => Promise<void>;
   resetAll: () => Promise<void>;
 }
@@ -77,6 +79,9 @@ export function useApp(): Ctx {
 }
 
 const categoryOf = Object.fromEntries(QUESTIONS.map((q) => [q.id, q.category]));
+
+/** Ödüllü reklam günlük sınırları (sunucudaki grant_ad_reward ile aynı). */
+export const AD_DAILY_LIMIT = { freeze: 1, xp: 3 } as const;
 
 // Sunucu senkronu arka planda ve gecikmeli çalışır; ekranı bekletmez. Sunucu ayarlı değilse hiçbir şey yapmaz.
 let syncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -420,6 +425,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   }, [refresh]);
 
+  const adReward = useCallback(async (kind: 'freeze' | 'xp') => {
+    const now = Date.now();
+    const today = dateKey(now);
+    const key = `adCount:${today}:${kind}`;
+    const n = await kvGet<number>(key, 0);
+    if (n >= AD_DAILY_LIMIT[kind]) return { ok: false, reason: 'Bugünlük reklam hakkın doldu.' };
+    if (kind === 'freeze') {
+      const st = await kvGet<StreakState | null>('streak', null);
+      if (!st) return { ok: false, reason: 'Önce bir gün tamamla.' };
+      if (st.freezesOwned >= MAX_FREEZES) return { ok: false, reason: 'Envanterde en fazla 2 dondurucu durabilir.' };
+      await kvSet('streak', { ...st, freezesOwned: st.freezesOwned + 1 });
+      await repo.addFreezeEvent('acquire', 'ad', null, now);
+    } else {
+      await repo.awardOnce(`ad:${today}:${n + 1}`, XP.adReward, 'ad', now);
+    }
+    await kvSet(key, n + 1);
+    await refresh();
+    return { ok: true };
+  }, [refresh]);
+
   const tapMascot = useCallback(async () => {
     const n = (await kvGet<number>('mascotTaps', 0)) + 1;
     await kvSet('mascotTaps', n);
@@ -455,10 +480,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       undo,
       setExcuseMode,
       buyFreeze,
+      adReward,
       tapMascot,
       resetAll,
     }),
-    [loading, settings, snapshot, error, events, celebration, newBadges, updateSettings, refresh, mark, undo, setExcuseMode, buyFreeze, tapMascot, resetAll],
+    [loading, settings, snapshot, error, events, celebration, newBadges, updateSettings, refresh, mark, undo, setExcuseMode, buyFreeze, adReward, tapMascot, resetAll],
   );
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;

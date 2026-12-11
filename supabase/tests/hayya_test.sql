@@ -310,4 +310,88 @@ select pg_temp.eq('dondurucu envantere eklendi', (select freezes_owned from publ
 delete from auth.users where id = (select u from t where k = 'u3');
 select pg_temp.eq('hesap silinince profil gider', (select count(*) from public.profiles where id = (select u from t where k = 'u3')), 0::bigint);
 
+
+-- ================================================================ 6. aşama: ödüllü reklam
+set role service_role;
+select pg_temp.eq('reklam: dondurucu verilir', (public.grant_ad_reward((select u from t where k = 'u1'), 'freeze', 'txn-1') ->> 'granted')::boolean, true);
+select pg_temp.eq('reklam: aynı işlem ikinci kez verilmez', public.grant_ad_reward((select u from t where k = 'u1'), 'freeze', 'txn-1') ->> 'reason', 'duplicate');
+select pg_temp.eq('reklam: dondurucu günde 1', public.grant_ad_reward((select u from t where k = 'u1'), 'freeze', 'txn-2') ->> 'reason', 'daily_limit');
+select public.grant_ad_reward((select u from t where k = 'u1'), 'xp', 'x1'), public.grant_ad_reward((select u from t where k = 'u1'), 'xp', 'x2'),
+       public.grant_ad_reward((select u from t where k = 'u1'), 'xp', 'x3');
+select pg_temp.eq('reklam: XP günde 3', public.grant_ad_reward((select u from t where k = 'u1'), 'xp', 'x4') ->> 'reason', 'daily_limit');
+reset role;
+select pg_temp.eq('reklam XP toplamı 60', (select sum(amount)::int from public.xp_ledger where user_id = (select u from t where k = 'u1') and source = 'ad'), 60);
+select pg_temp.eq('dondurucu envanteri 2', (select freezes_owned from public.streaks where user_id = (select u from t where k = 'u1')), 2);
+select pg_temp.as_user((select u from t where k = 'u1'));
+set role authenticated;
+do $$ begin
+  perform public.grant_ad_reward(auth.uid(), 'xp', 'hile');
+  raise exception 'FAIL reklam ödülü istemciden';
+exception when insufficient_privilege then raise notice 'ok  reklam ödülünü istemci kendine veremez';
+end $$;
+select pg_temp.eq('haklar: bugünkü reklam XP sayısı', (public.my_entitlements() ->> 'ad_xp_today')::int, 3);
+reset role;
+
+-- ================================================================ Premium
+update public.streaks set freezes_owned = 0 where user_id = (select u from t where k = 'u2');
+set role service_role;
+select public.apply_subscription_event((select u from t where k = 'u2'), 'active', 'hayya_premium_monthly', 'app_store', now() + interval '30 days', 'ev1');
+select public.apply_subscription_event((select u from t where k = 'u2'), 'active', 'hayya_premium_monthly', 'app_store', now() + interval '30 days', 'ev2');
+reset role;
+select pg_temp.eq('premium: ayda 2 dondurucu (tek sefer)', (select freezes_owned from public.streaks where user_id = (select u from t where k = 'u2')), 2);
+select pg_temp.as_user((select u from t where k = 'u2'));
+set role authenticated;
+select pg_temp.eq('premium görünür', (public.my_entitlements() ->> 'premium')::boolean, true);
+reset role;
+set role service_role;
+select public.apply_subscription_event((select u from t where k = 'u2'), 'expired', 'hayya_premium_monthly', 'app_store', now() - interval '1 minute', 'ev3');
+reset role;
+select pg_temp.as_user((select u from t where k = 'u2'));
+set role authenticated;
+select pg_temp.eq('süresi biten premium kapanır', (public.my_entitlements() ->> 'premium')::boolean, false);
+reset role;
+
+-- ================================================================ Şeffaflık
+insert into public.revenue_months (month, ad_revenue, subs_revenue, store_fees, infra_costs, taxes, other_costs)
+values ('2027-01-01', 10000, 5000, 750, 1200, 1000, 50), ('2027-02-01', 500, 0, 0, 1200, 0, 0);
+insert into public.revenue_cost_items (month, category, label, amount) values
+  ('2027-01-01', 'store_fee', 'App Store ve Google Play komisyonu', 750),
+  ('2027-01-01', 'infra', 'Supabase', 1000), ('2027-01-01', 'infra', 'RevenueCat', 200),
+  ('2027-01-01', 'tax', 'KDV ve kurumlar vergisi karşılığı', 1000);
+set role service_role;
+do $$ begin
+  perform public.publish_revenue_month('2027-01-01');
+  raise exception 'FAIL tutarsız kalem';
+exception when sqlstate '22023' then raise notice 'ok  gider kalemleri tutmazsa yayınlanmaz';
+end $$;
+reset role;
+insert into public.revenue_cost_items (month, category, label, amount) values ('2027-01-01', 'other', 'Banka masrafı', 50);
+insert into public.revenue_cost_items (month, category, label, amount) values ('2027-02-01', 'infra', 'Supabase', 1200);
+set role service_role;
+select public.publish_revenue_month('2027-01-01');
+select public.publish_revenue_month('2027-02-01');
+reset role;
+insert into public.donation_transfers (month, partner, amount, transferred_at, bank_ref) values ('2027-01-01', 'Ortak kuruluş', 9600, '2027-02-14', 'GIZLI-REF');
+insert into public.revenue_months (month, ad_revenue) values ('2027-03-01', 99999);
+
+set role anon;
+select pg_temp.eq('net kârın %80''i: 12000 × 0,8', (select donation_amount from public.transparency_months where month = '2027-01-01'), 9600.00::numeric);
+select pg_temp.eq('%20 geliştirici', (select developer_amount from public.transparency_months where month = '2027-01-01'), 2400.00::numeric);
+select pg_temp.eq('zarar ayında bağış 0', (select donation_amount from public.transparency_months where month = '2027-02-01'), 0.00::numeric);
+select pg_temp.eq('taslak ay görünmez', (select count(*) from public.transparency_months where month = '2027-03-01'), 0::bigint);
+select pg_temp.eq('gönderilen tutar görünür', (select transferred_amount from public.transparency_months where month = '2027-01-01'), 9600.00::numeric);
+select pg_temp.eq('gider kalemleri görünür', (select count(*) from public.revenue_cost_items where month = '2027-01-01'), 5::bigint);
+select pg_temp.eq('dekont görünür', (select count(*) from public.transparency_transfers), 1::bigint);
+do $$ begin
+  perform bank_ref from public.donation_transfers;
+  raise exception 'FAIL bank_ref';
+exception when insufficient_privilege then raise notice 'ok  banka referansı herkese kapalı';
+end $$;
+do $$ begin
+  insert into public.revenue_months (month) values ('2027-04-01');
+  raise exception 'FAIL anon yazma';
+exception when insufficient_privilege then raise notice 'ok  gelir tablolarına dışarıdan yazılamaz';
+end $$;
+reset role;
+
 \echo 'TÜM SUNUCU TESTLERİ GEÇTİ'
