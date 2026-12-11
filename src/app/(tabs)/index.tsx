@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { Alert, Image, Pressable, View } from 'react-native';
 import { Celebration } from '../../components/Celebration';
-import { FlameIcon, StarIcon, CheckIcon } from '../../components/icons';
+import { FlameIcon, StarIcon, CheckIcon, TesbihIcon } from '../../components/icons';
 import { MarkSheet, SheetTarget } from '../../components/MarkSheet';
 import { Mascot, MascotMood } from '../../components/Mascot';
 import { PrayerRow, RowState, SunRow } from '../../components/PrayerRow';
@@ -102,11 +102,9 @@ export default function Today() {
           <Txt size={13} muted numberOfLines={1}>{longDate(s.day.date)} · {settings.place?.label}</Txt>
         </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Pressable onPress={() => router.push('/tesbihat')} accessibilityRole="button" accessibilityLabel="Tesbihat">
-            <Pill style={{ backgroundColor: t.greenSoft, borderColor: t.green }}>
-              <Txt size={15}>📿</Txt>
-              <Txt weight="extrabold" color={t.green}>Tesbih</Txt>
-            </Pill>
+          <Pressable onPress={() => router.push('/tesbihat')} accessibilityRole="button" accessibilityLabel="Tesbih" style={{ alignItems: 'center', marginTop: -6 }}>
+            <TesbihIcon size={36} color={t.green} accent={t.goldBright} />
+            <Txt size={11} weight="extrabold" color={t.green} style={{ marginTop: -2 }}>Tesbih</Txt>
           </Pressable>
           <Pressable onPress={() => router.push('/seri')} accessibilityRole="button" accessibilityLabel={`${s.streak} günlük seri`}>
             <Pill>

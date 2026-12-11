@@ -68,3 +68,25 @@ export const TabIcon = ({ name, color, size = 24 }: { name: 'today' | 'calendar'
     </Svg>
   );
 };
+
+/** Tesbih: halka şeklinde dizili taneler, altta altın imame ve püskül. */
+export const TesbihIcon = ({ size = 34, color = '#2E9E62', accent = '#E7BE55' }: P & { accent?: string }) => {
+  const cx = 24;
+  const cy = 19;
+  const R = 13;
+  // Alt ortada imameye yer kalsın diye 90°'lik boşluk
+  const beads = Array.from({ length: 13 }, (_, i) => {
+    const a = ((135 + (i * 270) / 12) * Math.PI) / 180;
+    return { x: cx + R * Math.cos(a), y: cy - R * Math.sin(a) };
+  });
+  return (
+    <Svg width={size} height={size} viewBox="0 0 48 48">
+      <Circle cx={cx} cy={cy} r={R} stroke={color} strokeWidth={1.2} strokeOpacity={0.45} fill="none" />
+      {beads.map((b, i) => (
+        <Circle key={i} cx={b.x} cy={b.y} r={3.1} fill={color} />
+      ))}
+      <Rect x={21.6} y={30} width={4.8} height={8} rx={2.4} fill={accent} />
+      <Path d="M24 38 L20.5 46 M24 38 L24 46.5 M24 38 L27.5 46" stroke={accent} strokeWidth={1.6} strokeLinecap="round" />
+    </Svg>
+  );
+};
