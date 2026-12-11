@@ -13,8 +13,9 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ToastProvider } from '../components/Toast';
 import { AppProvider, useApp } from '../state/AppContext';
-import { FONT, ThemeProvider, useTheme } from '../theme';
+import { DISPLAY, ThemeProvider, useTheme } from '../theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 SplashScreen.setOptions({ fade: true, duration: 180 });
@@ -32,7 +33,9 @@ function Inner() {
         screenOptions={{
           headerStyle: { backgroundColor: t.bg },
           headerTintColor: t.ink,
-          headerTitleStyle: { fontFamily: FONT.black },
+          headerTitleStyle: { fontFamily: DISPLAY, fontSize: 21 },
+          animation: 'slide_from_right',
+          animationDuration: 280,
           headerShadowVisible: false,
           contentStyle: { backgroundColor: t.bg },
           headerBackTitle: 'Geri',
@@ -76,7 +79,9 @@ function Themed() {
   const { settings } = useApp();
   return (
     <ThemeProvider pref={settings.theme}>
-      <Inner />
+      <ToastProvider>
+        <Inner />
+      </ToastProvider>
     </ThemeProvider>
   );
 }

@@ -102,6 +102,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [settings, setSettings] = useState<Settings>(mergeSettings(null));
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  // Bildirim eylemi ya da toast'taki "Geri al" gibi gecikmeli çağrılar eski kapanıştaki veriyi görmesin
+  const snapRef = useRef(snapshot);
+  useEffect(() => {
+    snapRef.current = snapshot;
+  }, [snapshot]);
+  const marking = useRef(new Set<PrayerKey>());
   const [error, setError] = useState<string | null>(null);
   const [events, setEvents] = useState<StreakEvent[]>([]);
   const [celebration, setCelebration] = useState<Celebration | null>(null);
@@ -353,7 +359,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (st === 'active') refresh();
     });
     const t = setInterval(() => {
-      setSnapshot((snap) => (snap ? { ...snap, now: Date.now() } : snap));
+      const nowMs = Date.now();
+      const cur = snapRef.current;
+      // Uygulama açıkken İmsak geçerse yeni namaz gününe geç (eski güne işaret düşmesin)
+      if (cur && nowMs >= cur.nextDay.imsak) {
+        refresh();
+        return;
+      }
+      setSnapshot((snap) => (snap ? { ...snap, now: nowMs } : snap));
     }, 15000);
     return () => {
       sub.remove();
@@ -395,38 +408,45 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const mark = useCallback(
     async (prayer: PrayerKey, kind: MarkKind) => {
-      const snap = snapshot;
+      const snap = snapRef.current;
       if (!snap || snap.excused) return;
-      const now = Date.now();
-      const allowed = allowedMark(snap.windows[prayer], snap.nextDay.imsak, now);
-      const status = kind === 'qada' ? 'qada' : 'on_time';
-      if (allowed !== status) throw new Error(status === 'qada' ? 'Bu vakit için kaza işareti yapılamaz.' : 'Vakit girmeden ya da çıktıktan sonra "vaktinde" işaretlenemez.');
-      const congregation = kind === 'congregation' || kind === 'mosque' || kind === 'friday';
-      const log = await repo.insertLog({ prayerDay: snap.day.date, prayer, status, congregation, friday: kind === 'friday' }, now);
-      await repo.awardOnce(`prayer:${snap.day.date}:${prayer}`, prayerXp(status, congregation), 'prayer', now);
-      if (prayer === 'fajr' && status === 'on_time' && now - snap.windows.fajr.start <= 15 * 60000) {
-        await kvSet('earlyFajr', (await kvGet<number>('earlyFajr', 0)) + 1);
+      // Çift dokunma / yarış durumu: aynı vakit aynı anda iki kez kaydedilmesin
+      if (snap.logs[prayer] || marking.current.has(prayer)) return;
+      marking.current.add(prayer);
+      try {
+        const now = Date.now();
+        const allowed = allowedMark(snap.windows[prayer], snap.nextDay.imsak, now);
+        const status = kind === 'qada' ? 'qada' : 'on_time';
+        if (allowed !== status) throw new Error(status === 'qada' ? 'Bu vakit için kaza işareti yapılamaz.' : 'Vakit girmeden ya da çıktıktan sonra "vaktinde" işaretlenemez.');
+        const congregation = kind === 'congregation' || kind === 'mosque' || kind === 'friday';
+        const log = await repo.insertLog({ prayerDay: snap.day.date, prayer, status, congregation, friday: kind === 'friday' }, now);
+        await repo.awardOnce(`prayer:${snap.day.date}:${prayer}`, prayerXp(status, congregation), 'prayer', now);
+        if (prayer === 'fajr' && status === 'on_time' && now - snap.windows.fajr.start <= 15 * 60000) {
+          await kvSet('earlyFajr', (await kvGet<number>('earlyFajr', 0)) + 1);
+        }
+        const logs = { ...snap.logs, [prayer]: log };
+        const done = PRAYERS.filter((p) => logs[p]).length;
+        if (done === 5) {
+          const perfect = PRAYERS.every((p) => logs[p]!.status === 'on_time');
+          let gained = 0;
+          if (await repo.awardOnce(`day:${snap.day.date}`, XP.dayComplete, 'prayer', now)) gained += XP.dayComplete;
+          if (perfect && (await repo.awardOnce(`perfect:${snap.day.date}`, XP.perfectBonus, 'prayer', now))) gained += XP.perfectBonus;
+          const streakNow = displayStreak(snap.streakState, 5, false);
+          const bonus = STREAK_MILESTONES[streakNow];
+          if (bonus && (await repo.awardOnce(`milestone:${streakNow}`, bonus, 'streak', now))) gained += bonus;
+          setCelebration({ day: snap.day.date, streak: streakNow, xp: gained + prayerXp(status, congregation), perfect });
+        }
+        await refresh();
+      } finally {
+        marking.current.delete(prayer);
       }
-      const logs = { ...snap.logs, [prayer]: log };
-      const done = PRAYERS.filter((p) => logs[p]).length;
-      if (done === 5) {
-        const perfect = PRAYERS.every((p) => logs[p]!.status === 'on_time');
-        let gained = 0;
-        if (await repo.awardOnce(`day:${snap.day.date}`, XP.dayComplete, 'prayer', now)) gained += XP.dayComplete;
-        if (perfect && (await repo.awardOnce(`perfect:${snap.day.date}`, XP.perfectBonus, 'prayer', now))) gained += XP.perfectBonus;
-        const streakNow = displayStreak(snap.streakState, 5, false);
-        const bonus = STREAK_MILESTONES[streakNow];
-        if (bonus && (await repo.awardOnce(`milestone:${streakNow}`, bonus, 'streak', now))) gained += bonus;
-        setCelebration({ day: snap.day.date, streak: streakNow, xp: gained + prayerXp(status, congregation), perfect });
-      }
-      await refresh();
     },
-    [snapshot, refresh],
+    [refresh],
   );
 
   const undo = useCallback(
     async (prayer: PrayerKey) => {
-      const snap = snapshot;
+      const snap = snapRef.current;
       const log = snap?.logs[prayer];
       if (!snap || !log) return;
       const now = Date.now();
@@ -437,7 +457,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       await repo.revertRef(`perfect:${snap.day.date}`, now);
       await refresh();
     },
-    [snapshot, refresh],
+    [refresh],
   );
 
   const setExcuseMode = useCallback(

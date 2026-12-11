@@ -1,9 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import React from 'react';
-import { usePreventScreenCapture } from 'expo-screen-capture';
+import { useScreenGuard } from '../services/screenGuard';
 import { Alert, Image, View } from 'react-native';
 import { TimeStamp } from '../components/ProofStamp';
-import { Button, Card, Note, Screen, Section, ToggleRow, Txt } from '../components/ui';
+import { Button, Card, EmptyState, Loading, Note, Screen, Section, ToggleRow, Txt } from '../components/ui';
 import { DEMO_GROUP_ID } from '../content/demoFriends';
 import { activeProofs, checkinsForDay, getProofOptIn, setProofOptIn } from '../data/proofs';
 import { canTakeProof, proofActive } from '../domain/proof';
@@ -17,12 +17,12 @@ import { useTheme } from '../theme';
 /** A5: Ortak seri detayı + A8 bugünün seccadeleri + A9 kanıt ayarı + cami check-in. */
 export default function GroupStreak() {
   const t = useTheme();
-  usePreventScreenCapture();
+  useScreenGuard();
   const { id: rawId } = useLocalSearchParams<{ id?: string }>();
   const { snapshot: s, settings, updateSettings } = useApp();
   const meName = settings.profile.nickname || 'Sen';
   const day = s?.day.date ?? '';
-  const { data, reload } = useFocusData(async () => {
+  const { data, error, reload } = useFocusData(async () => {
     const me: social.Me = { name: meName, closedToday: (s?.doneCount ?? 0) >= 5 || !!s?.excused, doneCount: s?.doneCount ?? 0 };
     const tab = await social.loadFriendsTab(day, me);
     const group = tab.groups.find((g) => g.id === rawId) ?? tab.groups.find((g) => g.myStatus === 'active') ?? null;
@@ -36,13 +36,17 @@ export default function GroupStreak() {
     return { group, optIn, mine, checkins, others: others.filter((p) => !p.isMe) };
   }, [day, rawId, s?.doneCount, meName]);
 
-  if (!s || !data) return <Screen edges={['bottom']}><Txt muted>Yükleniyor...</Txt></Screen>;
+  if (!s || !data)
+    return (
+      <Screen edges={['bottom']}>
+        {error ? <EmptyState tone="error" kind="star" title="Ortak seri açılamadı" body="Bağlantıda bir sorun oldu. Kendi namaz kayıtların etkilenmez." action={{ label: 'Tekrar dene', onPress: reload }} /> : <Loading />}
+      </Screen>
+    );
   const group = data.group;
   if (!group) {
     return (
       <Screen edges={['bottom']}>
-        <Txt>Bu ortak seri bulunamadı.</Txt>
-        <Button label="Geri" onPress={() => router.back()} />
+        <EmptyState kind="star" title="Bu ortak seri bulunamadı" body="Seri kapatılmış ya da gruptan çıkarılmış olabilirsin." action={{ label: 'Geri dön', onPress: () => router.back() }} />
       </Screen>
     );
   }

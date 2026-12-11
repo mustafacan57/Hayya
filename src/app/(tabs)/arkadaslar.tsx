@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { Alert, Pressable, View } from 'react-native';
 import { CheckIcon, FlameIcon } from '../../components/icons';
-import { Button, Card, Note, Screen, Section, Title, ToggleRow, Txt } from '../../components/ui';
+import { Button, Card, EmptyState, Note, Screen, Section, Title, ToggleRow, Txt } from '../../components/ui';
 import { dateKey } from '../../domain/time';
 import * as social from '../../services/social';
 import { useApp } from '../../state/AppContext';
@@ -59,13 +59,22 @@ export default function Friends() {
 
   return (
     <Screen>
-      <Title>Arkadaşlar</Title>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <Title>Arkadaşlar</Title>
+        {tab?.demo ? (
+          <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: t.iceSoft }} accessibilityLabel="Örnek veri gösteriliyor">
+            <Txt size={12} weight="extrabold" color={t.iceDeep}>Örnek görünüm</Txt>
+          </View>
+        ) : null}
+      </View>
       {tab?.error ? (
-        <Card>
-          <Txt weight="bold">Sunucuya bağlanılamadı</Txt>
-          <Txt muted>İnternet gelince arkadaşların ve ortak serilerin burada görünecek. Namaz işaretlerin cihazda güvende.</Txt>
-          <Button small variant="secondary" label="Tekrar dene" onPress={reload} />
-        </Card>
+        <EmptyState
+          kind="star"
+          tone="error"
+          title="Sunucuya bağlanılamadı"
+          body="İnternet gelince arkadaşların ve ortak serilerin burada görünecek. Namaz işaretlerin cihazda güvende."
+          action={{ label: 'Tekrar dene', onPress: reload }}
+        />
       ) : null}
 
       {incoming.map((f) => (
@@ -126,7 +135,7 @@ export default function Friends() {
                 return (
                   <View key={m.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 }}>
                     <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: m.color, alignItems: 'center', justifyContent: 'center' }}>
-                      <Txt weight="black" color="#14213D">{m.initial}</Txt>
+                      <Txt weight="black" color="#10291F">{m.initial}</Txt>
                     </View>
                     <View style={{ flex: 1 }}>
                       <Txt weight="extrabold">{m.name}</Txt>
@@ -160,10 +169,13 @@ export default function Friends() {
         </Card>
       ) : null}
 
-      {tab && !tab.demo && !activeGroups.length && !invites.length ? (
+      {tab && !tab.demo && !tab.error && !activeGroups.length && !invites.length ? (
         <Card>
-          <Txt weight="black">Henüz ortak serin yok</Txt>
-          <Txt muted>2–5 arkadaşınla birlikte seri tut: herkes günü kapatınca seri +1 olur, biri geride kalırsa grup dondurucusu devreye girer.</Txt>
+          <EmptyState
+            kind="star"
+            title="Henüz ortak serin yok"
+            body="2–5 arkadaşınla birlikte seri tut: herkes günü kapatınca seri +1 olur, biri geride kalırsa grup dondurucusu devreye girer."
+          />
         </Card>
       ) : null}
 
@@ -199,7 +211,7 @@ export default function Friends() {
       />
       {tab && !tab.demo && accepted.length === 0 ? <Txt size={13} muted>Ortak seri için önce bir arkadaş ekle.</Txt> : null}
       <Note>Ortak seride arkadaşların yalnızca günü kapatıp kapatmadığını görür; hangi vakti kıldığın ya da mazeret modu görünmez.</Note>
-      {tab?.demo ? <Note>Örnek veri: sunucu bağlantısı ayarlanınca gerçek arkadaşların görünecek.</Note> : null}
+      {tab?.demo ? <Note>Örnek görünüm: sunucu bağlantısı ayarlanınca gerçek arkadaşların burada olacak.</Note> : null}
     </Screen>
   );
 }

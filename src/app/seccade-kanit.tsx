@@ -1,10 +1,10 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useRef, useState } from 'react';
-import { usePreventScreenCapture } from 'expo-screen-capture';
+import { useScreenGuard } from '../services/screenGuard';
 import { Image, View } from 'react-native';
 import { RugFrameGuide, TimeStamp } from '../components/ProofStamp';
-import { Button, Screen, Txt } from '../components/ui';
+import { Button, Screen, Txt, Loading } from '../components/ui';
 import { saveProof } from '../data/proofs';
 import { canTakeProof } from '../domain/proof';
 import { PRAYER_NAMES, PRAYERS, PrayerKey } from '../domain/types';
@@ -19,7 +19,7 @@ export default function ProofCamera() {
   const t = useTheme();
   const { prayer: raw, active } = useLocalSearchParams<{ prayer: string; active: string }>();
   const prayer = (PRAYERS as readonly string[]).includes(raw ?? '') ? (raw as PrayerKey) : null;
-  usePreventScreenCapture();
+  useScreenGuard();
   const { snapshot: s } = useApp();
   const [perm, requestPerm] = useCameraPermissions();
   const cam = useRef<CameraView>(null);
@@ -38,7 +38,7 @@ export default function ProofCamera() {
       </Screen>
     );
   }
-  if (!perm) return <Screen><Txt muted>Kamera hazırlanıyor...</Txt></Screen>;
+  if (!perm) return <Screen><Loading label="Kamera hazırlanıyor" /></Screen>;
   if (!perm.granted) {
     return (
       <Screen edges={['bottom']}>

@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { GestureResponderEvent, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
 import Animated, { Easing, Keyframe, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
-import { Button, Card, ProgressBar, Screen, Segmented, ToggleRow, Txt } from '../components/ui';
+import { Button, Card, ProgressBar, Screen, Segmented, ToggleRow, Txt, Loading } from '../components/ui';
 import { CupModal, KeepAwake, useZikirStore, vibrate } from '../components/zikirKit';
 import {
   acceptTap, activeCounter, addCustom, CUP_LABEL, formatCount, nextMilestone, removeCustom, resetActive,
@@ -79,7 +79,7 @@ export default function Zikirmatik() {
     celebrate(r.milestones);
   };
 
-  if (!s) return <Screen edges={['bottom']}><Txt muted>Yükleniyor...</Txt></Screen>;
+  if (!s) return <Screen edges={['bottom']}><Loading /></Screen>;
 
   const c = activeCounter(s);
   const locked = s.settings.locked;
@@ -216,7 +216,7 @@ export default function Zikirmatik() {
         />
       ) : (
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Button small label="−1 Geri al" variant="secondary" style={{ flex: 1 }} onPress={() => commit(undo(s, Date.now()))} disabled={c.count === 0 && (c.laps === 0 || c.target === 0)} />
+          <Button small label="−1" accessibilityLabel="Bir geri al" variant="secondary" style={{ flex: 1 }} onPress={() => commit(undo(s, Date.now()))} disabled={c.count === 0 && (c.laps === 0 || c.target === 0)} />
           <Button small label="Kilitle" variant="secondary" style={{ flex: 1 }} onPress={() => commit({ ...s, settings: { ...s.settings, locked: true } })} />
           <Button
             small
@@ -264,7 +264,7 @@ export default function Zikirmatik() {
       ) : null}
 
       <Modal visible={adding} transparent animationType="fade" onRequestClose={() => setAdding(false)}>
-        <View style={{ flex: 1, backgroundColor: 'rgba(11,18,38,0.6)', justifyContent: 'center', padding: 24 }}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(6,28,21,0.6)', justifyContent: 'center', padding: 24 }}>
           <View style={{ backgroundColor: t.bg, borderRadius: 24, padding: 20, gap: 12 }}>
             <Txt weight="black" size={20}>Zikir ekle</Txt>
             <TextInput

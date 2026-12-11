@@ -42,7 +42,7 @@ export function PrayerRow({
   let sub = note ? note + ' · ' : '';
   if (excused) sub += 'Mazeret modu';
   else if (state === 'done' && log) sub += STATUS_TEXT(log);
-  else if (state === 'missed') sub += dayClosed ? 'Vakti çıktı' : 'Vakti çıktı · kaza olarak işaretleyebilirsin';
+  else if (state === 'missed') sub += dayClosed ? 'Vakti çıktı' : 'Vakti çıktı · kaza edilebilir';
   else if (state === 'current') sub += 'Vakit girdi';
   else sub += 'Vakti girmedi';
   const showMosque = !!onMosque && !excused && !log && state === 'current';
@@ -63,10 +63,10 @@ export function PrayerRow({
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }} accessible={false}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 }} accessible accessibilityLabel={`${name}, ${hhmm(time)}, ${sub}`}>
-      <Txt size={17} weight="extrabold" style={{ width: 54 }}>{hhmm(time)}</Txt>
+      <Txt size={17} weight="extrabold" style={{ width: 54, fontVariant: ['tabular-nums'] }}>{hhmm(time)}</Txt>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Txt size={16} weight="extrabold">{name}</Txt>
-        <Txt size={13} color={state === 'missed' && !excused ? t.red : t.muted}>{sub}</Txt>
+        <Txt size={16} weight="extrabold" numberOfLines={1}>{name}</Txt>
+        <Txt size={13} numberOfLines={2} color={state === 'missed' && !excused ? t.red : t.muted}>{sub}</Txt>
       </View>
       </View>
       {excused ? null : state === 'done' ? (
@@ -89,7 +89,7 @@ export function PrayerRow({
           accessibilityLabel={state === 'missed' ? `${name} için kaza işaretle` : `${name} kıldım`}
           style={({ pressed }) => ({
             minHeight: 44,
-            minWidth: 84,
+            minWidth: 78,
             paddingHorizontal: 16,
             borderRadius: 14,
             alignItems: 'center',

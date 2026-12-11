@@ -1,3 +1,5 @@
+import Animated, { ZoomIn } from 'react-native-reanimated';
+import { Medallion } from './geo';
 import * as Haptics from 'expo-haptics';
 import { useKeepAwake } from 'expo-keep-awake';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -6,7 +8,7 @@ import * as repo from '../data/repo';
 import { createZikirSaver, loadZikir } from '../data/zikir';
 import { CUP_LABEL, formatCount, missingMilestones, ZikirMilestone, ZikirState } from '../domain/zikir';
 import { notifyNow } from '../services/notifications';
-import { useTheme } from '../theme';
+import { useTheme, DISPLAY } from '../theme';
 import { Button, Txt } from './ui';
 
 /** Sayarken ekran kapanmasın (yalnızca telefonda). */
@@ -78,13 +80,13 @@ export function CupModal({ cup, onClose }: { cup: ZikirMilestone | null; onClose
   const t = useTheme();
   return (
     <Modal visible={!!cup} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: 'rgba(11,18,38,0.72)', justifyContent: 'center', alignItems: 'center', padding: 24 }}>
+      <View style={{ flex: 1, backgroundColor: 'rgba(6,28,21,0.72)', justifyContent: 'center', alignItems: 'center', padding: 24 }}>
         {cup ? (
           <View style={{ backgroundColor: t.bg, borderRadius: 28, padding: 24, gap: 10, alignItems: 'center', width: '100%', maxWidth: 380 }} accessibilityViewIsModal>
-            <View style={{ width: 96, height: 96, borderRadius: 48, backgroundColor: cup.color, alignItems: 'center', justifyContent: 'center' }}>
-              <Txt size={48}>🏆</Txt>
-            </View>
-            <Txt weight="black" size={24} center>{cup.name}</Txt>
+            <Animated.View entering={ZoomIn.springify().damping(14)}>
+              <Medallion size={112} earned glyph="cup" tint={cup.color} />
+            </Animated.View>
+            <Txt size={28} center style={{ fontFamily: DISPLAY, lineHeight: 36 }}>{cup.name}</Txt>
             <Txt weight="extrabold" color={t.gold}>{CUP_LABEL[cup.cup]}</Txt>
             <Txt center muted>Toplam {formatCount(cup.at)} zikre ulaştın. Allah kabul etsin.</Txt>
             <Button label="Devam et" onPress={onClose} style={{ alignSelf: 'stretch' }} />

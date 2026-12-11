@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Modal, Platform, Pressable, View } from 'react-native';
-import { Button, Card, Screen, Txt } from '../components/ui';
+import { useToast } from '../components/Toast';
+import { Button, Card, EmptyState, Screen, Txt } from '../components/ui';
 import { ensureTimes } from '../data/prayerTimes';
 import { hijriLabel, ReligiousDay, religiousDaysFrom } from '../domain/religiousDays';
 import { addToCalendar, openGoogleCalendar } from '../services/calendarExport';
@@ -14,30 +15,42 @@ export default function ReligiousDays() {
   const t = useTheme();
   const { settings } = useApp();
   const today = dateKey(useMountTime());
-  const { data } = useFocusData(async () => {
+  const { data, error, reload } = useFocusData(async () => {
     if (!settings.place) return null;
     const days = await ensureTimes(today, 366, settings.place);
     const withHijri = days.filter((d) => d.hijri).length;
     return { list: religiousDaysFrom(days), todayHijri: days[0]?.hijri ?? null, coverage: withHijri / days.length };
   }, [today, settings.place?.lat, settings.place?.lng]);
   const [pick, setPick] = useState<ReligiousDay | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
+  const toast = useToast();
 
   const exportDays = async (days: ReligiousDay[]) => {
     setPick(null);
     try {
       await addToCalendar(days);
-      if (Platform.OS === 'web') setMsg('Takvim dosyası indirildi. Açınca takvim uygulaman günleri ekler.');
+      if (Platform.OS === 'web') toast({ text: 'Takvim dosyası indirildi. Açınca takvim uygulaman günleri ekler.' });
     } catch {
-      setMsg('Takvim dosyası açılamadı. Tekrar dener misin?');
+      toast({ tone: 'error', text: 'Takvim dosyası açılamadı. Tekrar dener misin?' });
     }
   };
 
   return (
     <Screen edges={['bottom']}>
-      {!data ? <Txt muted>Takvim hazırlanıyor (ilk açılışta internet gerekir)...</Txt> : null}
+      {!data && !error ? <EmptyState kind="crescent" title="Takvim hazırlanıyor" body="Hicri takvim ilk açılışta internetten indirilir, birkaç saniye sürebilir." /> : null}
+      {!data && error ? (
+        <EmptyState kind="crescent" tone="error" title="Takvim açılamadı" body="Hicri takvim yüklenirken bir sorun oldu. İnternet bağlantını kontrol edip tekrar dene." action={{ label: 'Tekrar dene', onPress: reload }} />
+      ) : null}
+      {data && !data.list.length ? (
+        <EmptyState
+          kind="crescent"
+          tone="error"
+          title="Dini günler indirilemedi"
+          body="Hicri takvime ulaşılamadı. İnternet bağlantını kontrol edip tekrar dene; namaz vakitleri bundan etkilenmez."
+          action={{ label: 'Tekrar dene', onPress: reload }}
+        />
+      ) : null}
       {data?.todayHijri ? <Txt weight="bold">Bugün: {hijriLabel(data.todayHijri)}</Txt> : null}
-      {data && data.coverage < 0.9 ? (
+      {data && data.list.length > 0 && data.coverage < 0.9 ? (
         <Card tone="ice">
           <Txt size={14}>Hicri takvimin bir kısmı indirilemedi; liste eksik olabilir. İnternete bağlanınca tekrar aç.</Txt>
         </Card>
@@ -54,7 +67,6 @@ export default function ReligiousDays() {
           </Txt>
         </Card>
       ) : null}
-      {msg ? <Card tone="ice"><Txt size={14}>{msg}</Txt></Card> : null}
       {data?.list.map((d) => {
         const n = diffDays(today, d.date);
         return (
@@ -81,7 +93,7 @@ export default function ReligiousDays() {
       </Txt>
 
       <Modal visible={!!pick} transparent animationType="fade" onRequestClose={() => setPick(null)}>
-        <Pressable style={{ flex: 1, backgroundColor: 'rgba(11,18,38,0.55)', justifyContent: 'flex-end' }} onPress={() => setPick(null)}>
+        <Pressable style={{ flex: 1, backgroundColor: 'rgba(6,28,21,0.55)', justifyContent: 'flex-end' }} onPress={() => setPick(null)}>
           <Pressable style={{ backgroundColor: t.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 22, paddingBottom: 34, gap: 10 }} onPress={() => {}}>
             <Txt weight="black" size={20}>{pick?.name}</Txt>
             <Txt muted>{pick ? `${longDate(pick.date)}${pick.night ? ' (akşamı)' : ''}` : ''}</Txt>

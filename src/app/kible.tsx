@@ -50,11 +50,27 @@ export default function Qibla() {
         <Svg width={size} height={size}>
           <Circle cx={c} cy={c} r={c - 6} fill={t.card} stroke={aligned ? t.green : t.line} strokeWidth={aligned ? 6 : 3} />
           <G rotation={heading == null ? 0 : -heading} originX={c} originY={c}>
-            {['K', 'D', 'G', 'B'].map((l, i) => (
-              <SvgText key={l} x={c} y={30} fill={i === 0 ? t.red : t.muted} fontSize={18} fontWeight="bold" textAnchor="middle" rotation={i * 90} originX={c} originY={c}>
-                {l}
-              </SvgText>
-            ))}
+            {Array.from({ length: 72 }, (_, i) => {
+              const a = (i * 5 * Math.PI) / 180;
+              const major = i % 6 === 0;
+              const r1 = c - 10;
+              const r2 = r1 - (major ? 10 : 5);
+              return (
+                <Line key={`t${i}`} x1={c + r1 * Math.sin(a)} y1={c - r1 * Math.cos(a)} x2={c + r2 * Math.sin(a)} y2={c - r2 * Math.cos(a)} stroke={major ? t.gold : t.line} strokeWidth={major ? 2 : 1} strokeLinecap="round" />
+              );
+            })}
+            {['K', 'D', 'G', 'B'].map((l, i) => {
+              // Harfler kadranla döner ama her zaman dik okunur
+              const a = (i * Math.PI) / 2;
+              const r = c - 38;
+              const x = c + r * Math.sin(a);
+              const y = c - r * Math.cos(a);
+              return (
+                <SvgText key={l} x={x} y={y + 6} fill={i === 0 ? t.red : t.muted} fontSize={18} fontWeight="bold" textAnchor="middle" rotation={heading ?? 0} originX={x} originY={y}>
+                  {l}
+                </SvgText>
+              );
+            })}
           </G>
           <G rotation={rel} originX={c} originY={c}>
             <Line x1={c} y1={c} x2={c} y2={44} stroke={t.green} strokeWidth={6} strokeLinecap="round" />

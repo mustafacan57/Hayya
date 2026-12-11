@@ -5,7 +5,7 @@ import { Mascot } from '../../components/Mascot';
 import { Steps } from '../../components/Steps';
 import { Button, Card, Screen, Txt } from '../../components/ui';
 import { FlameIcon } from '../../components/icons';
-import { useTheme } from '../../theme';
+import { DISPLAY, useTheme } from '../../theme';
 
 /** O1: Karşılama. Miraç kendini tanıtır, 3 vaat. */
 export default function Welcome() {
@@ -20,7 +20,7 @@ export default function Welcome() {
       <Steps step={1} />
       <View style={{ alignItems: 'center', gap: 6, marginTop: 8 }}>
         <Mascot mood="happy" size={180} />
-        <Txt size={32} weight="black" center>Hayya</Txt>
+        <Txt size={40} center style={{ fontFamily: DISPLAY, lineHeight: 52 }}>Hayya</Txt>
         <Txt center muted>Ezandaki "hayya ale's-salâh", yani "haydi namaza" çağrısından.</Txt>
       </View>
       <Card tone="hero">

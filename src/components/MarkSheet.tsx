@@ -1,5 +1,7 @@
 import React from 'react';
 import { Modal, Pressable, View } from 'react-native';
+import Animated from 'react-native-reanimated';
+import { SHEET_IN } from './motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PRAYER_NAMES, PrayerKey } from '../domain/types';
 import { XP } from '../domain/xp';
@@ -31,9 +33,9 @@ export function MarkSheet({ target, onClose, onChoose }: { target: SheetTarget |
             : []),
         ];
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={{ flex: 1, backgroundColor: 'rgba(11,18,38,0.45)' }} onPress={onClose} accessibilityLabel="Kapat" />
-      <View style={{ backgroundColor: t.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 20, paddingBottom: 20 + insets.bottom, gap: 12 }}>
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={{ flex: 1, backgroundColor: 'rgba(6,28,21,0.45)' }} onPress={onClose} accessibilityLabel="Kapat" />
+      <Animated.View entering={SHEET_IN} style={{ backgroundColor: t.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 20, paddingBottom: 20 + insets.bottom, gap: 12 }}>
         <View style={{ alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: t.line }} />
         <Txt size={22} weight="black">{target.mode === 'qada' ? `${name} namazı · kaza` : `${name} namazını kıldın mı?`}</Txt>
         <Txt muted>
@@ -58,7 +60,7 @@ export function MarkSheet({ target, onClose, onChoose }: { target: SheetTarget |
         <Pressable onPress={onClose} accessibilityRole="button" style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
           <Txt weight="bold" muted>Vazgeç</Txt>
         </Pressable>
-      </View>
+      </Animated.View>
     </Modal>
   );
 }

@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, G, Path, Pattern, Rect } from 'react-native-svg';
 import { CupModal, KeepAwake, useZikirStore, vibrate } from '../components/zikirKit';
 import { formatCount, TESBIHAT, tesbihatDone, tesbihatReset, tesbihatTap, tesbihatUndo, ZikirState } from '../domain/zikir';
-import { FONT } from '../theme';
+import { DISPLAY, FONT } from '../theme';
 
 // Görsel dil: her zikrin kendi gece rengi var, sayılan taneler altına döner, arkada logodaki 8 köşeli yıldız deseni.
 const PALETTES = [
@@ -395,5 +395,5 @@ const styles = StyleSheet.create({
   toastBtnText: { color: '#1A1204', fontFamily: FONT.black },
   doneRing: { width: 132, height: 132, borderRadius: 66, borderWidth: 3, borderColor: GOLD, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(231,190,85,0.12)', shadowColor: GOLD, shadowOpacity: 0.6, shadowRadius: 24, shadowOffset: { width: 0, height: 0 } },
   doneCheck: { color: GOLD, fontSize: 64, lineHeight: 72, fontFamily: FONT.black },
-  doneTitle: { color: INK, fontFamily: FONT.black, fontSize: 30, marginTop: 18 },
+  doneTitle: { color: INK, fontFamily: DISPLAY, fontSize: 34, lineHeight: 44, marginTop: 18 },
 });

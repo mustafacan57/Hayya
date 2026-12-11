@@ -1,6 +1,8 @@
 import * as Location from 'expo-location';
 import React, { useMemo, useState } from 'react';
 import { FlatList, Modal, Pressable, TextInput, View } from 'react-native';
+import Animated from 'react-native-reanimated';
+import { SHEET_IN } from './motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CITIES } from '../content/cities';
 import { Place } from '../data/prayerTimes';
@@ -63,9 +65,9 @@ export function LocationPicker({ value, onPick }: { value: Place | null; onPick:
         <Txt size={16} weight={value ? 'extrabold' : 'regular'} color={value ? t.ink : t.muted}>{value ? value.label : 'İl seç'}</Txt>
         <Txt size={18} weight="black" color={t.muted}>⌄</Txt>
       </Pressable>
-      <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
-        <Pressable style={{ flex: 1, backgroundColor: 'rgba(11,18,38,0.45)' }} onPress={() => setOpen(false)} accessibilityLabel="Kapat" />
-        <View style={{ height: '72%', backgroundColor: t.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 12, paddingHorizontal: 20, paddingBottom: 12 + insets.bottom, gap: 12 }}>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <Pressable style={{ flex: 1, backgroundColor: 'rgba(6,28,21,0.45)' }} onPress={() => setOpen(false)} accessibilityLabel="Kapat" />
+        <Animated.View entering={SHEET_IN} style={{ height: '72%', backgroundColor: t.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 12, paddingHorizontal: 20, paddingBottom: 12 + insets.bottom, gap: 12 }}>
           <View style={{ alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: t.line }} />
           <Txt size={22} weight="black">İlini seç</Txt>
           <TextInput
@@ -97,7 +99,7 @@ export function LocationPicker({ value, onPick }: { value: Place | null; onPick:
               );
             }}
           />
-        </View>
+        </Animated.View>
       </Modal>
       <Txt size={12} muted>İl merkezleri yaklaşık koordinatla hesaplanır. İlçe düzeyinde doğruluk için konum iznini kullan.</Txt>
     </View>
